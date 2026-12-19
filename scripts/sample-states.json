@@ -1,0 +1,45 @@
+{
+  "_config": {
+    "type": "custom:wp-lens-card",
+    "title": "Wärmepumpe",
+    "entities": {
+      "power": "sensor.boiler_compressor_current_power",
+      "heat_output": "sensor.boiler_compressor_power_output",
+      "compressor_on": "binary_sensor.boiler_hp_compressor",
+      "activity": "sensor.boiler_compressor_activity",
+      "compressor_speed": "sensor.boiler_compressor_speed",
+      "cop": "sensor.boiler_cop_total_daily",
+      "outside_temp": "sensor.boiler_outside_temperature",
+      "fan_speed": "sensor.boiler_fan_speed",
+      "aux_heater": "switch.boiler_el_heater_step_1",
+      "dhw_temp": "sensor.boiler_reservoir_temp_tw1",
+      "dhw_target": "sensor.boiler_dhw_set_temperature",
+      "dhw_charging": "binary_sensor.boiler_dhw_charging",
+      "hc_flow_temp": "sensor.boiler_current_flow_temperature",
+      "hc_return_temp": "sensor.boiler_current_hc1_return_flow_temperature",
+      "room_temp": "sensor.thermostat_hc1_current_room_temperature",
+      "room_target": "number.thermostat_hc1_selected_room_temperature",
+      "hc_pump": "binary_sensor.boiler_heating_pump"
+    }
+  },
+  "binary_sensor.boiler_hp_compressor": "on",
+  "sensor.boiler_compressor_activity": "heating",
+  "sensor.boiler_compressor_current_power": "439",
+  "sensor.boiler_outside_temperature": "4.1",
+  "sensor.boiler_compressor_speed": "24",
+  "sensor.boiler_fan_speed": "30",
+  "switch.boiler_el_heater_step_1": "off",
+  "sensor.boiler_cop_total_daily": "2.47",
+  "sensor.boiler_reservoir_temp_tw1": "65.1",
+  "sensor.boiler_dhw_set_temperature": "58",
+  "binary_sensor.boiler_dhw_charging": "off",
+  "sensor.boiler_current_flow_temperature": "27",
+  "sensor.thermostat_hc1_current_room_temperature": "23.6",
+  "number.thermostat_hc1_selected_room_temperature": "18",
+  "binary_sensor.boiler_heating_pump": "on",
+  "sensor.boiler_current_hc1_return_flow_temperature": "24.6",
+  "sensor.boiler_compressor_power_output": [
+    "1.7",
+    "kW"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "name": "heatpump-lens-card",
+  "version": "0.1.0",
+  "description": "Heat pump flow card for Home Assistant in the style of the EnerLens card",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "rollup -c",
+    "watch": "rollup -c --watch",
+    "typecheck": "tsc --noEmit",
+    "preview": "node scripts/preview.mjs"
+  },
+  "dependencies": {
+    "lit": "3.2.1"
+  },
+  "devDependencies": {
+    "@mdi/js": "7.4.47",
+    "@playwright/test": "1.64.0",
+    "@rollup/plugin-node-resolve": "16.0.0",
+    "@rollup/plugin-terser": "0.4.4",
+    "@rollup/plugin-typescript": "12.1.2",
+    "rollup": "4.34.0",
+    "tslib": "2.8.1",
+    "typescript": "5.7.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jsiegele/heatpump-lens-card.git"
+  }
+}

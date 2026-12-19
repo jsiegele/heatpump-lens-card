@@ -1,0 +1,359 @@
+import { LitElement, type TemplateResult, html, nothing, svg } from "lit";
+import { type CardConfig, type Hass, type Mode, type Model, buildModel } from "./model";
+import { copColor, copGauge } from "./gauge";
+import { styles } from "./styles";
+
+const VIEW_W = 420;
+const VIEW_H = 470;
+
+/** Colour palette: blue, green, orange, red, yellow, light blue. */
+const COLOR = {
+  supply: "#d22d2d",
+  air: "#54a05a",
+  dhw: "#d22d2d",
+  hc: "#e68f4e",
+  hcReturn: "#7abbe0",
+  aux: "#e6b422",
+};
+
+const MODE: Record<Mode, { label: string; color: string }> = {
+  heating: { label: "Heizen", color: "#e68f4e" },
+  hot_water: { label: "Warmwasser", color: "#d22d2d" },
+  cooling: { label: "Kühlen", color: "#3a8df7" },
+  idle: { label: "Bereit", color: "#9e9e9e" },
+};
+
+type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop";
+
+const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
+  air: { x: 205, y: 80, r: 34 },
+  supply: { x: 58, y: 215, r: 40 },
+  hp: { x: 205, y: 215, r: 52 },
+  /** COP gauge in the corner: column of the grid node, row of the outside air. */
+  cop: { x: 58, y: 80, r: 34 },
+  aux: { x: 356, y: 72, r: 26 },
+  dhw: { x: 356, y: 190, r: 40 },
+  hc: { x: 205, y: 390, r: 42 },
+};
+
+/** Every line runs from where the heat or power comes from to where it goes.
+ *  The heating rod feeds the hot-water tank directly, not the heat pump. */
+type LinkKey = "supply" | "air" | "aux" | "dhw" | "hc" | "hcReturn";
+
+const PATHS: Record<LinkKey, string> = {
+  air: "M205 80 L205 215",
+  supply: "M58 215 L205 215",
+  aux: "M356 72 L356 190",
+  dhw: "M205 215 C285 215 280 190 356 190",
+  /** Underfloor heating as a water circuit: flow out on the right, return on the left. */
+  hc: "M205 215 C315 215 315 390 205 390",
+  hcReturn: "M205 390 C95 390 95 215 205 215",
+};
+
+const DOTS_PER_LINK = 3;
+
+
+/** Base line width; the two feeds share BASE + SPREAD by their part of the heat. */
+const LINE_W = 3;
+const FEED_SPREAD = 10;
+
+/** Flow and return boxes, sitting on the middle of their pipe. */
+const TILE_W = 72;
+const TILES = {
+  flow: { x: 287, y: 302 },
+  return: { x: 123, y: 302 },
+};
+
+class WpLensCard extends LitElement {
+  static styles = styles;
+  static properties = { hass: { attribute: false }, config: { state: true } };
+
+  hass?: Hass;
+  config?: CardConfig;
+
+  setConfig(config: CardConfig): void {
+    if (!config?.entities?.power) throw new Error("entities.power fehlt");
+    this.config = config;
+  }
+
+  getCardSize(): number {
+    return 6;
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 6, rows: "auto" };
+  }
+
+  render() {
+    if (!this.hass || !this.config) return nothing;
+    const m = buildModel(this.hass, this.config.entities);
+    const active = this.activeLinks(m);
+    const dur = dotDuration(m.compressorSpeed, this.config.flow_speed ?? 1);
+    const widths = feedWidths(m);
+    return html`
+      <ha-card>
+        ${this.config.title ? html`<div class="title">${this.config.title}</div>` : nothing}
+        <div class="stage" style="aspect-ratio:${VIEW_W}/${VIEW_H}">
+          <svg class="lines" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet">
+            ${(Object.keys(PATHS) as LinkKey[]).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W))}
+          </svg>
+          ${this.renderSupply(m)} ${this.renderAir(m)} ${this.renderHeatPump(m)} ${this.renderCop(m)}
+          ${this.renderDhw(m)} ${this.renderCircuit(m)} ${this.renderAux(m)}
+        </div>
+      </ha-card>
+    `;
+  }
+
+  private activeLinks(m: Model): Record<LinkKey, boolean> {
+    return {
+      supply: (m.power ?? 0) >= (this.config?.min_power_w ?? 20),
+      air: m.compressorOn,
+      aux: m.auxOn,
+      dhw: m.dhwCharging,
+      hc: m.hcPump,
+      hcReturn: m.hcPump,
+    };
+  }
+
+  /**
+   * Dots use SMIL animateMotion: Lit keeps the elements across updates, so they
+   * run on instead of restarting with every state change.
+   */
+  private renderLink(key: LinkKey, active: boolean, dur: number, width: number) {
+    const color = COLOR[key];
+    if (!active) return svg`<path class="link idle" d=${PATHS[key]}></path>`;
+    const r = Math.max(4.5, width / 2 + 1.5);
+    const dots = Array.from({ length: DOTS_PER_LINK }, (_, i) => {
+      const begin = `-${((dur / DOTS_PER_LINK) * i).toFixed(2)}s`;
+      return svg`<circle r=${r} fill=${color}>
+        <animateMotion dur="${dur}s" begin=${begin} repeatCount="indefinite" path=${PATHS[key]}></animateMotion>
+      </circle>`;
+    });
+    return svg`<path class="link active" style="stroke:${color};stroke-width:${width}" d=${PATHS[key]}></path>${dots}`;
+  }
+
+  private renderSupply(m: Model) {
+    const on = (m.power ?? 0) > 0;
+    return html`
+      ${this.node("supply", COLOR.supply, !on, this.config?.entities.power, html`
+        ${icon("mdi:flash")}
+        <div class="value ${m.power === undefined ? "unavailable" : ""}">${this.fmtPower(m.power)}</div>
+      `)}
+      ${label("supply", "below", "Strom", "Netz")}
+    `;
+  }
+
+  private renderAir(m: Model) {
+    const spinning = m.compressorOn && (m.fanSpeed ?? 0) > 0;
+    const spin = spinning ? `${(3.5 - (2.5 * (m.fanSpeed ?? 0)) / 100).toFixed(2)}s` : "0s";
+    const second = m.fanSpeed !== undefined ? `Lüfter ${this.fmt(m.fanSpeed, 0, "%")}` : undefined;
+    return html`
+      ${this.node("air", COLOR.air, !m.compressorOn, this.config?.entities.outside_temp, html`
+        ${icon("mdi:fan", spinning, spin)}
+        <div class="value">${this.fmtPower(m.environment)}</div>
+        <div class="sub">${this.fmt(m.outsideTemp, 1, "°C")}</div>
+      `)}
+      ${label("air", "above", "Außenluft", second)}
+    `;
+  }
+
+  private renderHeatPump(m: Model) {
+    const mode = MODE[m.mode];
+    const e = this.config?.entities;
+    return html`
+      ${this.node("hp", mode.color, false, e?.compressor_speed ?? e?.activity ?? e?.power, html`
+        ${heatPumpRings(m, mode.color)}
+        ${icon("mdi:heat-pump")}
+        <div class="value">${this.fmt(m.compressorOn ? m.compressorSpeed : 0, 0, "%")}</div>
+        <div class="sub">Verdichter</div>
+      `)}
+      ${label("hp", "below", mode.label)}
+    `;
+  }
+
+  /** COP speedometer: the needle shows the COP right now, the daily figure
+   *  sits below. Without a current figure the needle shows the daily one. */
+  private renderCop(m: Model) {
+    const shown = m.copNow ?? m.cop;
+    if (shown === undefined) return nothing;
+    const daily = m.copNow !== undefined && m.cop !== undefined ? `Ø Tag ${this.fmt(m.cop, 2, "")}` : undefined;
+    // Compressor idle: the needle already shows the daily figure, the label says so.
+    return html`
+      ${this.node("cop", copColor(shown), false, this.config?.entities.cop, copGauge(shown, this.fmt(shown, 2, ""), m.copNow !== undefined ? "jetzt" : "Ø Tag"))}
+      ${label("cop", "above", "COP", daily ?? "Verdichter aus")}
+    `;
+  }
+
+
+
+  private renderDhw(m: Model) {
+    const min = this.config?.dhw_min ?? 35;
+    const max = this.config?.dhw_max ?? 70;
+    const level = m.dhwTemp === undefined ? 0 : clamp((m.dhwTemp - min) / (max - min), 0, 1);
+    const target = m.dhwTarget !== undefined ? `Soll ${this.fmt(m.dhwTarget, 0, "°C")}` : "";
+    const second = m.dhwCharging ? `${target} · lädt` : target;
+    return html`
+      ${this.node("dhw", COLOR.dhw, false, this.config?.entities.dhw_temp, html`
+        <div class="fill-clip"><div class="fill" style="height:${level * 100}%;background:${COLOR.dhw}"></div></div>
+        ${icon("mdi:water-boiler")}
+        <div class="value">${this.fmt(m.dhwTemp, 1, "°C")}</div>
+      `)}
+      ${label("dhw", "below", "Warmwasser", second)}
+    `;
+  }
+
+  private renderCircuit(m: Model) {
+    const e = this.config?.entities;
+    const target = m.roomTarget !== undefined ? `Soll ${this.fmt(m.roomTarget, 0, "°C")}` : undefined;
+    return html`
+      ${this.node("hc", COLOR.hc, !m.hcPump, e?.room_temp ?? e?.hc_flow_temp, html`
+        ${icon("mdi:heat-wave")}
+        <div class="value">${this.fmt(m.roomTemp, 1, "°C")}</div>
+        <div class="sub">Raum</div>
+      `)}
+      ${label("hc", "below", "Fußbodenheizung", target)}
+      ${this.tile(TILES.flow, "Vorlauf", this.fmt(m.hcFlow, 1, "°C"), COLOR.hc, e?.hc_flow_temp)}
+      ${this.tile(TILES.return, "Rücklauf", this.fmt(m.hcReturn, 1, "°C"), COLOR.hcReturn, e?.hc_return_temp)}
+    `;
+  }
+
+  /** Small boxes next to the circuit: caption above, figure below. */
+  private tile(at: { x: number; y: number }, caption: string, value: string, color: string, entity?: string) {
+    if (!entity) return nothing;
+    const style = `left:${pct(at.x, VIEW_W)};top:${pct(at.y, VIEW_H)};width:${pct(TILE_W, VIEW_W)}`;
+    return html`<div class="tile" style=${style} @click=${() => this.moreInfo(entity)}>
+      <span class="caption">${caption}</span>
+      <span class="value" style=${color ? `color:${color}` : ""}>${value}</span>
+    </div>`;
+  }
+
+
+  private renderAux(m: Model) {
+    if (!this.config?.entities.aux_heater) return nothing;
+    return html`
+      ${this.node("aux", COLOR.aux, !m.auxOn, this.config.entities.aux_heater, html`
+        ${icon("mdi:heating-coil")}
+      `)}
+      ${label("aux", "above", "Heizstab", m.auxOn ? "Ein" : "Aus")}
+    `;
+  }
+
+  private node(key: NodeKey, color: string, off: boolean, entity: string | undefined, body: TemplateResult) {
+    const n = NODES[key];
+    const style = `left:${pct(n.x, VIEW_W)};top:${pct(n.y, VIEW_H)};width:${pct(2 * n.r, VIEW_W)};--wl-color:${color}`;
+    return html`<div class="node ${key} ${off ? "off" : ""}" style=${style} @click=${() => this.moreInfo(entity)}>
+      ${body}
+    </div>`;
+  }
+
+  private moreInfo(entityId: string | undefined): void {
+    if (!entityId) return;
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  private fmtPower(watts: number | undefined): string {
+    if (watts === undefined) return "–";
+    return watts >= 1000 ? this.fmt(watts / 1000, 2, "kW") : this.fmt(watts, 0, "W");
+  }
+
+  private fmt(value: number | undefined, decimals: number, unit: string): string {
+    if (value === undefined) return "–";
+    const text = value.toLocaleString(this.hass?.locale?.language ?? "de", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    return unit ? `${text} ${unit}` : text;
+  }
+}
+
+function icon(name: string, spinning = false, duration = "0s") {
+  return html`<div class="icon"><ha-icon class=${spinning ? "spin" : ""} style="--wl-spin:${duration}" .icon=${name}></ha-icon></div>`;
+}
+
+/** Labels sit outside the circle, like EnerLens: above for the top node. */
+function label(key: NodeKey, where: "above" | "below", first: string, second?: string) {
+  const n = NODES[key];
+  // The heat pump's outer ring reaches beyond its circle.
+  const gap = key === "hp" ? 12 : 6;
+  const y = where === "above" ? n.y - n.r - gap : n.y + n.r + gap;
+  return html`<div class="label ${where}" style="left:${pct(n.x, VIEW_W)};top:${pct(y, VIEW_H)}">
+    <span>${first}</span>${second ? html`<span class="second">${second}</span>` : nothing}
+  </div>`;
+}
+
+/** Compressor speed as an arc on the heat pump's contour. */
+function ring(fraction: number, color: string) {
+  const length = 2 * Math.PI * 45;
+  return svg`
+    <circle class="ring-track" cx="50" cy="50" r="45"></circle>
+    <circle class="ring-arc" cx="50" cy="50" r="45" transform="rotate(-90 50 50)"
+      style="stroke:${color};stroke-dasharray:${(length * fraction).toFixed(1)} ${length.toFixed(1)}"></circle>`;
+}
+
+const SHARE_R = 56;
+const SHARE_GAP = 1.5;
+
+/** Outer ring: the heat output split into grid power (red) and environment (green). */
+function shareRing(m: Model) {
+  const power = m.power ?? 0;
+  const environment = m.environment ?? 0;
+  const total = power + environment;
+  if (!m.compressorOn || total <= 0) return nothing;
+  const length = 2 * Math.PI * SHARE_R;
+  const red = (length * power) / total;
+  // Red centred on the left, where the grid line comes in; green takes the rest.
+  const turn = 180 - (180 * power) / total;
+  const arc = (from: number, size: number, color: string) =>
+    size > SHARE_GAP
+      ? svg`<circle class="share-arc" cx="50" cy="50" r=${SHARE_R} transform="rotate(${turn.toFixed(1)} 50 50)"
+          style="stroke:${color};stroke-dasharray:${(size - SHARE_GAP).toFixed(1)} ${length.toFixed(1)};stroke-dashoffset:${(-from - SHARE_GAP / 2).toFixed(1)}"></circle>`
+      : nothing;
+  return svg`${arc(0, red, COLOR.supply)}${arc(red, length - red, COLOR.air)}`;
+}
+
+function heatPumpRings(m: Model, color: string) {
+  const speed = m.compressorOn ? (m.compressorSpeed ?? 0) / 100 : 0;
+  return html`<svg class="ring" viewBox="0 0 100 100">${ring(speed, color)}${shareRing(m)}</svg>`;
+}
+
+/** Line widths of the two feeds in the ratio grid power : environment heat. */
+function feedWidths(m: Model): Partial<Record<LinkKey, number>> {
+  const power = m.power ?? 0;
+  const environment = m.environment ?? 0;
+  const total = power + environment;
+  if (total <= 0) return {};
+  return {
+    supply: LINE_W + (FEED_SPREAD * power) / total,
+    air: LINE_W + (FEED_SPREAD * environment) / total,
+  };
+}
+
+/** Faster dots at higher compressor speed, in half-second steps so the
+ *  animations do not restart on every small change. */
+function dotDuration(speed: number | undefined, factor: number): number {
+  const raw = (9 - (6 * (speed ?? 50)) / 100) / (factor > 0 ? factor : 1);
+  return Math.max(1, Math.round(raw * 2) / 2);
+}
+
+function pct(value: number, total: number): string {
+  return `${((value / total) * 100).toFixed(3)}%`;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+customElements.define("wp-lens-card", WpLensCard);
+
+declare global {
+  interface Window {
+    customCards?: { type: string; name: string; description: string }[];
+  }
+}
+
+window.customCards = window.customCards ?? [];
+window.customCards.push({
+  type: "wp-lens-card",
+  name: "Heat Pump Lens Card",
+  description: "Heat pump flow diagram in the style of the EnerLens card",
+});
