@@ -95,7 +95,9 @@ class WpLensCard extends LitElement {
     const widths = feedWidths(m);
     return html`
       <ha-card>
-        ${this.config.title ? html`<div class="title">${this.config.title}</div>` : nothing}
+        ${this.config.title && this.config.show_title !== false
+          ? html`<div class="title">${this.config.title}</div>`
+          : nothing}
         <div class="stage" style="aspect-ratio:${VIEW_W}/${VIEW_H}">
           <svg class="lines" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet">
             ${(Object.keys(PATHS) as LinkKey[]).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W))}

@@ -57,6 +57,7 @@ its part. The example uses the entity names EMS-ESP creates.
 ```yaml
 type: custom:wp-lens-card
 title: Wärmepumpe
+show_title: true     # false hides the title
 flow_speed: 1        # dot speed: 2 = twice as fast, 0.5 = half
 min_power_w: 20      # below this the grid line counts as idle
 dhw_min: 35          # hot-water fill level range, °C

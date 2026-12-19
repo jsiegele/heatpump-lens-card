@@ -38,6 +38,8 @@ export interface Entities {
 export interface CardConfig {
   type: string;
   title?: string;
+  /** false hides the title without removing it from the config. */
+  show_title?: boolean;
   entities: Entities;
   /** Below this electrical power the supply line counts as idle. */
   min_power_w?: number;
