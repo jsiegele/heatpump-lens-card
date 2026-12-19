@@ -33,7 +33,7 @@ const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   /** COP gauge in the corner: column of the grid node, row of the outside air. */
   cop: { x: 58, y: 80, r: 34 },
   aux: { x: 356, y: 72, r: 26 },
-  dhw: { x: 356, y: 190, r: 40 },
+  dhw: { x: 356, y: 215, r: 40 },
   hc: { x: 205, y: 390, r: 42 },
   /** Condensate pan: column of the hot water, row of the underfloor heating. */
   pan: { x: 356, y: 390, r: 34 },
@@ -46,8 +46,8 @@ type LinkKey = "supply" | "air" | "aux" | "dhw" | "hc" | "hcReturn";
 const PATHS: Record<LinkKey, string> = {
   air: "M205 80 L205 215",
   supply: "M58 215 L205 215",
-  aux: "M356 72 L356 190",
-  dhw: "M205 215 C285 215 280 190 356 190",
+  aux: "M356 72 L356 215",
+  dhw: "M205 215 L356 215",
   /** Underfloor heating as a water circuit: flow out on the right, return on the left. */
   hc: "M205 215 C315 215 315 390 205 390",
   hcReturn: "M205 390 C95 390 95 215 205 215",
