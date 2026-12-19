@@ -216,6 +216,12 @@ export const styles = css`
     pointer-events: none;
   }
 
+  /* The idle circuit line runs straight through the heat pump's label. */
+  .label.hp {
+    background: var(--ha-card-background, var(--card-background-color, #fff));
+    padding: 0 6px;
+  }
+
   .label.above {
     transform: translate(-50%, -100%);
   }

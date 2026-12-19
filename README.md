@@ -31,7 +31,7 @@ Assistant entities works.
 - **Heizstab** (heating rod): feeds the hot-water tank directly.
 - **Fußbodenheizung** (underfloor heating): drawn as a water circuit, flow out on the
   right, return on the left, with the flow and return temperatures on the pipes;
-  room temperature and target inside. With the circuit pump off only one grey line
+  room temperature and target inside. With the circuit pump off only one straight grey line
   is drawn, without flow and return.
 - **Kondenswanne** (condensate drain pan, bottom right): pan temperature and whether
   the pan heater or the heating cable runs (orange contour while one of them heats).

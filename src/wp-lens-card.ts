@@ -53,6 +53,9 @@ const PATHS: Record<LinkKey, string> = {
   hcReturn: "M205 390 C95 390 95 215 205 215",
 };
 
+/** Circuit pump off: one straight line instead of flow and return. */
+const HC_IDLE_PATH = "M205 215 L205 390";
+
 const DOTS_PER_LINK = 3;
 
 
@@ -127,7 +130,10 @@ class WpLensCard extends LitElement {
    */
   private renderLink(key: LinkKey, active: boolean, dur: number, width: number) {
     const color = COLOR[key];
-    if (!active) return svg`<path class="link idle" d=${PATHS[key]}></path>`;
+    if (!active) {
+      const d = key === "hc" ? HC_IDLE_PATH : PATHS[key];
+      return svg`<path class="link idle" d=${d}></path>`;
+    }
     const r = Math.max(4.5, width / 2 + 1.5);
     const dots = Array.from({ length: DOTS_PER_LINK }, (_, i) => {
       const begin = `-${((dur / DOTS_PER_LINK) * i).toFixed(2)}s`;
@@ -303,7 +309,7 @@ function label(key: NodeKey, where: "above" | "below", first: string, second?: s
   // The heat pump's outer ring reaches beyond its circle.
   const gap = key === "hp" ? 12 : 6;
   const y = where === "above" ? n.y - n.r - gap : n.y + n.r + gap;
-  return html`<div class="label ${where}" style="left:${pct(n.x, VIEW_W)};top:${pct(y, VIEW_H)}">
+  return html`<div class="label ${where} ${key}" style="left:${pct(n.x, VIEW_W)};top:${pct(y, VIEW_H)}">
     <span>${first}</span>${second ? html`<span class="second">${second}</span>` : nothing}
   </div>`;
 }
