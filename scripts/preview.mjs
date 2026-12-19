@@ -21,7 +21,7 @@ const states = Object.fromEntries(
 const card = readFileSync(new URL("../dist/wp-lens-card.js", import.meta.url), "utf8");
 
 const icons = {};
-for (const name of ["flash", "fan", "heatPump", "waterBoiler", "heatWave", "heatingCoil"]) {
+for (const name of ["flash", "fan", "heatPump", "waterBoiler", "heatWave", "heatingCoil", "waterThermometer"]) {
   const mdiName = name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   icons[`mdi:${mdiName}`] = mdi[`mdi${name[0].toUpperCase()}${name.slice(1)}`];
 }

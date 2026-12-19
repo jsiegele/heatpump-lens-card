@@ -32,6 +32,8 @@ Assistant entities works.
 - **Fußbodenheizung** (underfloor heating): drawn as a water circuit, flow out on the
   right, return on the left, with the flow and return temperatures on the pipes;
   room temperature and target inside.
+- **Kondenswanne** (condensate drain pan, bottom right): pan temperature and whether
+  the pan heater or the heating cable runs (orange contour while one of them heats).
 - Dots only travel on lines that are active. Tap a node to open its history.
 
 ## Installation
@@ -78,6 +80,9 @@ entities:
   room_temp: sensor.thermostat_hc1_current_room_temperature
   room_target: number.thermostat_hc1_selected_room_temperature
   hc_pump: binary_sensor.boiler_heating_pump
+  drain_pan_temp: sensor.boiler_drain_pan_temp_ta4                      # condensate pan
+  drain_pan_heater: binary_sensor.boiler_condensate_reservoir_heating_ea0
+  heating_cable: switch.boiler_heating_cable
 ```
 
 The heat output reported by the heat pump is its own estimate, not a heat meter. The

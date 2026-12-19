@@ -13,6 +13,7 @@ const COLOR = {
   dhw: "#d22d2d",
   hc: "#e68f4e",
   hcReturn: "#7abbe0",
+  pan: "#3a8df7",
   aux: "#e6b422",
 };
 
@@ -23,7 +24,7 @@ const MODE: Record<Mode, { label: string; color: string }> = {
   idle: { label: "Bereit", color: "#9e9e9e" },
 };
 
-type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop";
+type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "pan";
 
 const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   air: { x: 205, y: 80, r: 34 },
@@ -34,6 +35,8 @@ const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   aux: { x: 356, y: 72, r: 26 },
   dhw: { x: 356, y: 190, r: 40 },
   hc: { x: 205, y: 390, r: 42 },
+  /** Condensate pan: column of the hot water, row of the underfloor heating. */
+  pan: { x: 356, y: 390, r: 34 },
 };
 
 /** Every line runs from where the heat or power comes from to where it goes.
@@ -99,6 +102,7 @@ class WpLensCard extends LitElement {
           </svg>
           ${this.renderSupply(m)} ${this.renderAir(m)} ${this.renderHeatPump(m)} ${this.renderCop(m)}
           ${this.renderDhw(m)} ${this.renderCircuit(m)} ${this.renderAux(m)}
+          ${this.renderPan(m)}
         </div>
       </ha-card>
     `;
@@ -235,6 +239,27 @@ class WpLensCard extends LitElement {
         ${icon("mdi:heating-coil")}
       `)}
       ${label("aux", "above", "Heizstab", m.auxOn ? "Ein" : "Aus")}
+    `;
+  }
+
+  private renderPan(m: Model) {
+    const e = this.config?.entities;
+    if (!e?.drain_pan_temp) return nothing;
+    const heating = m.drainPanHeater || m.heatingCable;
+    const state =
+      m.drainPanHeater && m.heatingCable
+        ? "Wanne + Kabel an"
+        : m.drainPanHeater
+          ? "Wannenheizung an"
+          : m.heatingCable
+            ? "Heizkabel an"
+            : "Heizung aus";
+    return html`
+      ${this.node("pan", heating ? COLOR.hc : COLOR.pan, false, e.drain_pan_temp, html`
+        ${icon("mdi:water-thermometer")}
+        <div class="value">${this.fmt(m.drainPanTemp, 1, "°C")}</div>
+      `)}
+      ${label("pan", "below", "Kondenswanne", state)}
     `;
   }
 

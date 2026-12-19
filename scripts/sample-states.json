@@ -19,7 +19,10 @@
       "hc_return_temp": "sensor.boiler_current_hc1_return_flow_temperature",
       "room_temp": "sensor.thermostat_hc1_current_room_temperature",
       "room_target": "number.thermostat_hc1_selected_room_temperature",
-      "hc_pump": "binary_sensor.boiler_heating_pump"
+      "hc_pump": "binary_sensor.boiler_heating_pump",
+      "drain_pan_temp": "sensor.boiler_drain_pan_temp_ta4",
+      "drain_pan_heater": "binary_sensor.boiler_condensate_reservoir_heating_ea0",
+      "heating_cable": "switch.boiler_heating_cable"
     }
   },
   "binary_sensor.boiler_hp_compressor": "on",
@@ -41,5 +44,8 @@
   "sensor.boiler_compressor_power_output": [
     "1.7",
     "kW"
-  ]
+  ],
+  "sensor.boiler_drain_pan_temp_ta4": "0.8",
+  "binary_sensor.boiler_condensate_reservoir_heating_ea0": "off",
+  "switch.boiler_heating_cable": "off"
 }

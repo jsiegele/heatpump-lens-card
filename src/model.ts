@@ -29,6 +29,10 @@ export interface Entities {
   room_temp?: string;
   room_target?: string;
   hc_pump?: string;
+  /** Condensate drain pan of the outdoor unit and its frost protection. */
+  drain_pan_temp?: string;
+  drain_pan_heater?: string;
+  heating_cable?: string;
 }
 
 export interface CardConfig {
@@ -67,6 +71,9 @@ export interface Model {
   roomTemp: number | undefined;
   roomTarget: number | undefined;
   hcPump: boolean;
+  drainPanTemp: number | undefined;
+  drainPanHeater: boolean;
+  heatingCable: boolean;
 }
 
 function num(hass: Hass, id?: string): number | undefined {
@@ -132,5 +139,8 @@ export function buildModel(hass: Hass, e: Entities): Model {
     roomTemp: num(hass, e.room_temp),
     roomTarget: num(hass, e.room_target),
     hcPump: isOn(hass, e.hc_pump),
+    drainPanTemp: num(hass, e.drain_pan_temp),
+    drainPanHeater: isOn(hass, e.drain_pan_heater),
+    heatingCable: isOn(hass, e.heating_cable),
   };
 }
