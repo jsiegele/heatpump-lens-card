@@ -100,7 +100,7 @@ class WpLensCard extends LitElement {
           : nothing}
         <div class="stage" style="aspect-ratio:${VIEW_W}/${VIEW_H}">
           <svg class="lines" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet">
-            ${(Object.keys(PATHS) as LinkKey[]).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W))}
+            ${visibleLinks(m).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W))}
           </svg>
           ${this.renderSupply(m)} ${this.renderAir(m)} ${this.renderHeatPump(m)} ${this.renderCop(m)}
           ${this.renderDhw(m)} ${this.renderCircuit(m)} ${this.renderAux(m)}
@@ -218,8 +218,8 @@ class WpLensCard extends LitElement {
         <div class="sub">Raum</div>
       `)}
       ${label("hc", "below", "Fußbodenheizung", target)}
-      ${this.tile(TILES.flow, "Vorlauf", this.fmt(m.hcFlow, 1, "°C"), COLOR.hc, e?.hc_flow_temp)}
-      ${this.tile(TILES.return, "Rücklauf", this.fmt(m.hcReturn, 1, "°C"), COLOR.hcReturn, e?.hc_return_temp)}
+      ${m.hcPump ? this.tile(TILES.flow, "Vorlauf", this.fmt(m.hcFlow, 1, "°C"), COLOR.hc, e?.hc_flow_temp) : nothing}
+      ${m.hcPump ? this.tile(TILES.return, "Rücklauf", this.fmt(m.hcReturn, 1, "°C"), COLOR.hcReturn, e?.hc_return_temp) : nothing}
     `;
   }
 
@@ -341,6 +341,13 @@ function shareRing(m: Model) {
 function heatPumpRings(m: Model, color: string) {
   const speed = m.compressorOn ? (m.compressorSpeed ?? 0) / 100 : 0;
   return html`<svg class="ring" viewBox="0 0 100 100">${ring(speed, color)}${shareRing(m)}</svg>`;
+}
+
+/** With the circuit pump off there is no flow and return, only one grey line
+ *  to the underfloor heating. */
+function visibleLinks(m: Model): LinkKey[] {
+  const all = Object.keys(PATHS) as LinkKey[];
+  return m.hcPump ? all : all.filter((k) => k !== "hcReturn");
 }
 
 /** Line widths of the two feeds in the ratio grid power : environment heat. */
