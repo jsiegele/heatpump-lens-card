@@ -73,6 +73,9 @@ export interface Model {
   roomTemp: number | undefined;
   roomTarget: number | undefined;
   hcPump: boolean;
+  /** Heat goes into the floor: the pump runs and the heat pump heats or cools.
+   *  The pump also circulates while the heat pump is off or charges hot water. */
+  hcActive: boolean;
   drainPanTemp: number | undefined;
   drainPanHeater: boolean;
   heatingCable: boolean;
@@ -122,12 +125,14 @@ export function buildModel(hass: Hass, e: Entities): Model {
   const power = watts(hass, e.power);
   const cop = num(hass, e.cop);
   const heat = watts(hass, e.heat_output);
+  const mode = modeOf(activity, compressorOn);
+  const hcPump = isOn(hass, e.hc_pump);
   return {
     power,
     environment: environmentOf(power, heat, cop),
     copNow: compressorOn && heat !== undefined && power ? heat / power : undefined,
     compressorOn,
-    mode: modeOf(activity, compressorOn),
+    mode,
     compressorSpeed: num(hass, e.compressor_speed),
     cop,
     outsideTemp: num(hass, e.outside_temp),
@@ -140,7 +145,8 @@ export function buildModel(hass: Hass, e: Entities): Model {
     hcReturn: num(hass, e.hc_return_temp),
     roomTemp: num(hass, e.room_temp),
     roomTarget: num(hass, e.room_target),
-    hcPump: isOn(hass, e.hc_pump),
+    hcPump,
+    hcActive: hcPump && (mode === "heating" || mode === "cooling"),
     drainPanTemp: num(hass, e.drain_pan_temp),
     drainPanHeater: isOn(hass, e.drain_pan_heater),
     heatingCable: isOn(hass, e.heating_cable),

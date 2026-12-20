@@ -236,19 +236,11 @@ export const styles = css`
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 6px 8px;
+    align-items: center;
+    padding: 4px 6px;
     border-radius: 10px;
     background: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
     cursor: pointer;
-  }
-
-  .tile .caption {
-    font-size: calc(var(--wl-label-size) * 0.9);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--secondary-text-color);
-    white-space: nowrap;
   }
 
   .unavailable {

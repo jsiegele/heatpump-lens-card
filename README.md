@@ -29,12 +29,14 @@ Assistant entities works.
 - The two feed lines are drawn as thick as their share of the heat.
 - **Warmwasser** (hot water): tank temperature as a fill level, target temperature.
 - **Heizstab** (heating rod): feeds the hot-water tank directly.
-- **Fußbodenheizung** (underfloor heating): drawn as a water circuit, flow out on the
-  right, return on the left, with the flow and return temperatures on the pipes;
-  room temperature and target inside. With the circuit pump off only one straight grey line
-  is drawn, without flow and return.
+- **Fußbodenheizung** (underfloor heating): two straight lines, flow down on the right,
+  return up on the left, each with its temperature; room temperature and target inside.
+  The circuit counts as running only while the circuit pump runs **and** the heat pump
+  heats or cools (EMS-ESP keeps the pump on while the heat pump is off or charges hot
+  water). Otherwise one straight grey line is drawn, without flow and return.
 - **Kondenswanne** (condensate drain pan, bottom right): pan temperature and whether
-  the pan heater or the heating cable runs (orange contour while one of them heats).
+  the pan heater or the heating cable runs. While one of them heats, the line from the
+  heat pump carries a flow and the contour turns orange.
 - Dots only travel on lines that are active. Tap a node to open its history.
 
 ## Installation
@@ -97,6 +99,8 @@ the heat pump's energy counters for a balance.
 npm install
 npm run build        # dist/wp-lens-card.js
 npm run typecheck
+# Tests: model logic, plus rendering in Chromium (after a build; CHROMIUM=<path> optional)
+npm test
 # PNG preview, light and dark, from sample states (needs a Chromium for Playwright):
 node scripts/preview.mjs scripts/sample-states.json /tmp/preview [chromium-path]
 ```
@@ -105,7 +109,8 @@ node scripts/preview.mjs scripts/sample-states.json /tmp/preview [chromium-path]
 
 Wärmepumpen-Flusskarte für Home Assistant im Look der EnerLens-Card. Strom (links) und
 Außenluft (oben) fließen in die Wärmepumpe, die Wärme geht in den Warmwasserspeicher
-und den Heizkreis der Fußbodenheizung (Vorlauf rechts, Rücklauf links). Der COP-Tacho
+und den Heizkreis der Fußbodenheizung (Vorlauf rechts nach unten, Rücklauf links nach oben;
+nur bei laufender Pumpe und Heiz-/Kühlbetrieb). Der COP-Tacho
 zeigt den aktuellen COP, darüber den Tageswert. Installation über
 Einstellungen → Marketplace → *Add from link*, Konfiguration siehe oben.
 
