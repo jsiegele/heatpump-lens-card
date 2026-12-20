@@ -22,7 +22,11 @@
       "hc_pump": "binary_sensor.boiler_heating_pump",
       "drain_pan_temp": "sensor.boiler_drain_pan_temp_ta4",
       "drain_pan_heater": "binary_sensor.boiler_condensate_reservoir_heating_ea0",
-      "heating_cable": "switch.boiler_heating_cable"
+      "heating_cable": "switch.boiler_heating_cable",
+      "error": [
+        "sensor.boiler_last_error_code",
+        "sensor.thermostat_last_error_code"
+      ]
     }
   },
   "binary_sensor.boiler_hp_compressor": "on",
@@ -47,5 +51,7 @@
   ],
   "sensor.boiler_drain_pan_temp_ta4": "0.8",
   "binary_sensor.boiler_condensate_reservoir_heating_ea0": "off",
-  "switch.boiler_heating_cable": "off"
+  "switch.boiler_heating_cable": "off",
+  "sensor.boiler_last_error_code": "--(5135) 03.09.2026 12:31 - 03.09.2026 12:32",
+  "sensor.thermostat_last_error_code": "A11(3221) 04.12.2026 07:32-04.12.2026 07:43"
 }

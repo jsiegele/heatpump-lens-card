@@ -14,6 +14,7 @@ const COLOR = {
   hc: "#e68f4e",
   hcReturn: "#7abbe0",
   pan: "#3a8df7",
+  error: "#d22d2d",
   panHeat: "#e68f4e",
   aux: "#e6b422",
 };
@@ -25,40 +26,57 @@ const MODE: Record<Mode, { label: string; color: string }> = {
   idle: { label: "Bereit", color: "#9e9e9e" },
 };
 
-type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "pan";
+type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "pan" | "error";
 
 const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
-  air: { x: 205, y: 80, r: 34 },
-  supply: { x: 58, y: 215, r: 40 },
-  hp: { x: 205, y: 215, r: 52 },
+  air: { x: 210, y: 80, r: 34 },
+  supply: { x: 61, y: 215, r: 40 },
+  hp: { x: 210, y: 215, r: 52 },
   /** COP gauge in the corner: column of the grid node, row of the outside air. */
-  cop: { x: 58, y: 80, r: 34 },
-  aux: { x: 356, y: 72, r: 26 },
-  dhw: { x: 356, y: 215, r: 40 },
-  hc: { x: 205, y: 390, r: 42 },
+  cop: { x: 61, y: 80, r: 34 },
+  aux: { x: 359, y: 72, r: 26 },
+  dhw: { x: 359, y: 215, r: 40 },
+  hc: { x: 210, y: 390, r: 42 },
   /** Condensate pan: column of the hot water; low enough that its label lines up
    *  with the underfloor heating's (same bottom edge). */
-  pan: { x: 356, y: 398, r: 34 },
+  pan: { x: 359, y: 398, r: 34 },
+  /** Active error, bottom left: mirrors the pan in the column of the grid node. */
+  error: { x: 61, y: 398, r: 34 },
 };
 
 /** Every line runs from where the heat or power comes from to where it goes.
  *  The heating rod feeds the hot-water tank directly, not the heat pump. */
-type LinkKey = "supply" | "air" | "aux" | "dhw" | "hc" | "hcReturn" | "pan";
+const LINK_KEYS = ["supply", "air", "aux", "dhw", "hc", "hcReturn", "pan"] as const;
+type LinkKey = (typeof LINK_KEYS)[number];
+type CircuitKey = "hc" | "hcReturn";
 
-const PATHS: Record<LinkKey, string> = {
-  air: "M205 80 L205 215",
-  supply: "M58 215 L205 215",
-  aux: "M356 72 L356 215",
-  dhw: "M205 215 L356 215",
-  /** Underfloor heating: flow down on the right, return up on the left. */
-  hc: "M220 215 L220 390",
-  hcReturn: "M190 390 L190 215",
+const PATHS: Record<Exclude<LinkKey, CircuitKey>, string> = {
+  air: "M210 80 L210 215",
+  supply: "M61 215 L210 215",
+  aux: "M359 72 L359 215",
+  dhw: "M210 215 L359 215",
   /** Electric frost protection of the condensate pan, fed by the heat pump. */
-  pan: "M205 215 L356 398",
+  pan: "M210 215 L359 398",
+};
+
+/** Underfloor heating, flow on the right and return on the left, either as two
+ *  straight lines (flow down, return up) or as a loop. Temperature boxes sit
+ *  beside the straight lines and on the loop's pipes. */
+const CIRCUITS = {
+  lines: {
+    hc: "M225 215 L225 390",
+    hcReturn: "M195 390 L195 215",
+    tiles: { flow: { x: 235, y: 318 }, return: { x: 185, y: 318 }, beside: true },
+  },
+  loop: {
+    hc: "M210 215 C320 215 320 390 210 390",
+    hcReturn: "M210 390 C100 390 100 215 210 215",
+    tiles: { flow: { x: 292, y: 302 }, return: { x: 128, y: 302 }, beside: false },
+  },
 };
 
 /** Circuit off: one grey line in the middle instead of flow and return. */
-const HC_IDLE_PATH = "M205 215 L205 390";
+const HC_IDLE_PATH = "M210 215 L210 390";
 
 const DOTS_PER_LINK = 3;
 
@@ -70,12 +88,9 @@ const FEED_SPREAD = 10;
 const PAN_LINE_W = 1;
 const PAN_DOT_R = 2.5;
 
-/** Flow and return temperatures, beside their line; the dots show the direction. */
+/** Temperature box width, wider with a caption. */
 const TILE_W = 54;
-const TILES = {
-  flow: { x: 254, y: 318 },
-  return: { x: 156, y: 318 },
-};
+const TILE_W_LABELLED = 72;
 
 class WpLensCard extends LitElement {
   static styles = styles;
@@ -110,11 +125,11 @@ class WpLensCard extends LitElement {
           : nothing}
         <div class="stage" style="aspect-ratio:${VIEW_W}/${VIEW_H}">
           <svg class="lines" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet">
-            ${visibleLinks(m, !!this.config.entities.drain_pan_temp).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W))}
+            ${visibleLinks(m, this.showPan()).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W))}
           </svg>
           ${this.renderSupply(m)} ${this.renderAir(m)} ${this.renderHeatPump(m)} ${this.renderCop(m)}
           ${this.renderDhw(m)} ${this.renderCircuit(m)} ${this.renderAux(m)}
-          ${this.renderPan(m)}
+          ${this.renderPan(m)} ${this.renderError(m)}
         </div>
       </ha-card>
     `;
@@ -139,7 +154,7 @@ class WpLensCard extends LitElement {
   private renderLink(key: LinkKey, active: boolean, dur: number, width: number) {
     const color = key === "pan" ? COLOR.panHeat : COLOR[key];
     if (!active) {
-      const d = key === "hc" ? HC_IDLE_PATH : PATHS[key];
+      const d = key === "hc" ? HC_IDLE_PATH : this.path(key);
       return svg`<path class="link idle ${key}" style="stroke-width:${width}" d=${d}></path>`;
     }
     const r = key === "pan" ? PAN_DOT_R : Math.max(4.5, width / 2 + 1.5);
@@ -147,10 +162,22 @@ class WpLensCard extends LitElement {
     const dots = Array.from({ length: count }, (_, i) => {
       const begin = `-${((dur / count) * i).toFixed(2)}s`;
       return svg`<circle r=${r} fill=${color}>
-        <animateMotion dur="${dur}s" begin=${begin} repeatCount="indefinite" path=${PATHS[key]}></animateMotion>
+        <animateMotion dur="${dur}s" begin=${begin} repeatCount="indefinite" path=${this.path(key)}></animateMotion>
       </circle>`;
     });
-    return svg`<path class="link active ${key}" style="stroke:${color};stroke-width:${width}" d=${PATHS[key]}></path>${dots}`;
+    return svg`<path class="link active ${key}" style="stroke:${color};stroke-width:${width}" d=${this.path(key)}></path>${dots}`;
+  }
+
+  private showPan(): boolean {
+    return !!this.config?.entities.drain_pan_temp && this.config.show_drain_pan !== false;
+  }
+
+  private circuit() {
+    return CIRCUITS[this.config?.circuit_style === "loop" ? "loop" : "lines"];
+  }
+
+  private path(key: LinkKey): string {
+    return key === "hc" || key === "hcReturn" ? this.circuit()[key] : PATHS[key];
   }
 
   private renderSupply(m: Model) {
@@ -233,17 +260,23 @@ class WpLensCard extends LitElement {
         <div class="sub">Raum</div>
       `)}
       ${label("hc", "below", "Fußbodenheizung", target)}
-      ${m.hcActive ? this.tile("flow", this.fmt(m.hcFlow, 1, "°C"), COLOR.hc, e?.hc_flow_temp) : nothing}
-      ${m.hcActive ? this.tile("return", this.fmt(m.hcReturn, 1, "°C"), COLOR.hcReturn, e?.hc_return_temp) : nothing}
+      ${m.hcActive ? this.tile("flow", "Vorlauf", this.fmt(m.hcFlow, 1, "°C"), COLOR.hc, e?.hc_flow_temp) : nothing}
+      ${m.hcActive ? this.tile("return", "Rücklauf", this.fmt(m.hcReturn, 1, "°C"), COLOR.hcReturn, e?.hc_return_temp) : nothing}
     `;
   }
 
-  /** Temperature box beside a circuit line. */
-  private tile(which: keyof typeof TILES, value: string, color: string, entity?: string) {
+  /** Temperature box of the circuit; the caption only with circuit_labels. */
+  private tile(which: "flow" | "return", caption: string, value: string, color: string, entity?: string) {
     if (!entity) return nothing;
-    const at = TILES[which];
-    const style = `left:${pct(at.x, VIEW_W)};top:${pct(at.y, VIEW_H)};width:${pct(TILE_W, VIEW_W)}`;
+    const labelled = this.config?.circuit_labels === true;
+    const width = labelled ? TILE_W_LABELLED : TILE_W;
+    const tiles = this.circuit().tiles;
+    // Beside a straight line: the box's inner edge keeps the same gap to its line.
+    const shift = tiles.beside ? (which === "flow" ? width / 2 : -width / 2) : 0;
+    const at = tiles[which];
+    const style = `left:${pct(at.x + shift, VIEW_W)};top:${pct(at.y, VIEW_H)};width:${pct(width, VIEW_W)}`;
     return html`<div class="tile ${which}" style=${style} @click=${() => this.moreInfo(entity)}>
+      ${labelled ? html`<span class="caption">${caption}</span>` : nothing}
       <span class="value" style="color:${color}">${value}</span>
     </div>`;
   }
@@ -261,7 +294,7 @@ class WpLensCard extends LitElement {
 
   private renderPan(m: Model) {
     const e = this.config?.entities;
-    if (!e?.drain_pan_temp) return nothing;
+    if (!e?.drain_pan_temp || !this.showPan()) return nothing;
     const heating = m.drainPanHeater || m.heatingCable;
     const state =
       m.drainPanHeater && m.heatingCable
@@ -277,6 +310,20 @@ class WpLensCard extends LitElement {
         <div class="value">${this.fmt(m.drainPanTemp, 1, "°C")}</div>
       `)}
       ${label("pan", "below", "Kondenswanne", state)}
+    `;
+  }
+
+  /** Shown only while an error is active; the first one, with a count if there are more. */
+  private renderError(m: Model) {
+    const [first] = m.errors;
+    if (!first) return nothing;
+    const second = m.errors.length > 1 ? `${m.errors.length} Störungen` : `seit ${first.since.slice(0, 5)}. ${first.since.slice(11)}`;
+    return html`
+      ${this.node("error", COLOR.error, false, first.entity, html`
+        ${icon("mdi:alert-circle")}
+        <div class="value">${first.code}</div>
+      `)}
+      ${label("error", "below", "Störung", second)}
     `;
   }
 
@@ -361,8 +408,7 @@ function heatPumpRings(m: Model, color: string) {
 /** With the circuit off there is no flow and return, only one grey line to the
  *  underfloor heating. The pan line exists only with a configured pan. */
 function visibleLinks(m: Model, hasPan: boolean): LinkKey[] {
-  const all = Object.keys(PATHS) as LinkKey[];
-  return all.filter((k) => (k !== "hcReturn" || m.hcActive) && (k !== "pan" || hasPan));
+  return LINK_KEYS.filter((k) => (k !== "hcReturn" || m.hcActive) && (k !== "pan" || hasPan));
 }
 
 /** Line widths of the two feeds in the ratio grid power : environment heat. */

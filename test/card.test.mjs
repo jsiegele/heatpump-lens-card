@@ -49,7 +49,14 @@ async function render(overrides, cardConfig = config) {
         pan: link("pan"),
         panDots: dots("pan"),
         hcDots: dots("hc"),
-        tiles: [...root.querySelectorAll(".tile")].map((t) => t.textContent.trim()),
+        tiles: [...root.querySelectorAll(".tile")].map((t) => t.textContent.trim().replace(/\s+/g, " ")),
+        panNode: !!root.querySelector(".node.pan"),
+        centres: Object.fromEntries(["stage", "node.supply", "node.hp", "node.dhw"].map((k) => {
+          const b = root.querySelector(`.${k}`).getBoundingClientRect();
+          return [k, b.left + b.width / 2];
+        })),
+        errorNode: root.querySelector(".node.error")?.textContent.trim() ?? null,
+        errorLabel: [...root.querySelectorAll(".label.error span")].map((x) => x.textContent.trim()).join(" ") || null,
         captions: root.querySelectorAll(".tile .caption").length,
         hcOff: root.querySelector(".node.hc").classList.contains("off"),
         hcLabelTop: top(".label.hc"),
@@ -67,9 +74,9 @@ const pumpOn = { "binary_sensor.boiler_heating_pump": "on" };
 test("heating: flow and return as two straight lines with their temperatures", async () => {
   const r = await render({ ...pumpOn, "sensor.boiler_compressor_activity": "heating" });
   assert.equal(r.hc.active, true);
-  assert.equal(r.hc.d, "M220 215 L220 390");
+  assert.equal(r.hc.d, "M225 215 L225 390");
   assert.equal(r.hcReturn.active, true);
-  assert.equal(r.hcReturn.d, "M190 390 L190 215");
+  assert.equal(r.hcReturn.d, "M195 390 L195 215");
   assert.equal(r.tiles.length, 2);
   assert.equal(r.captions, 0, "no Vorlauf/Rücklauf captions");
   assert.equal(r.hcDots, 3);
@@ -84,7 +91,7 @@ for (const [name, overrides] of [
   test(`${name}: one grey line, no circuit, no temperatures`, async () => {
     const r = await render(overrides);
     assert.equal(r.hc.active, false);
-    assert.equal(r.hc.d, "M205 215 L205 390");
+    assert.equal(r.hc.d, "M210 215 L210 390");
     assert.equal(r.hcReturn, null);
     assert.equal(r.tiles.length, 0);
     assert.equal(r.hcOff, true);
@@ -118,4 +125,51 @@ test("no pan configured: no pan line", async () => {
 test("underfloor heating and pan labels sit at the same height", async () => {
   const r = await render({});
   assert.ok(Math.abs(r.hcLabelTop - r.panLabelTop) < 0.5, `${r.hcLabelTop} vs ${r.panLabelTop}`);
+});
+
+const heating = { ...pumpOn, "sensor.boiler_compressor_activity": "heating" };
+
+test("circuit_style loop: flow and return as a loop", async () => {
+  const r = await render(heating, { ...config, circuit_style: "loop" });
+  assert.equal(r.hc.d, "M210 215 C320 215 320 390 210 390");
+  assert.equal(r.hcReturn.d, "M210 390 C100 390 100 215 210 215");
+  assert.equal(r.tiles.length, 2);
+});
+
+test("circuit_style loop, circuit off: still one straight grey line", async () => {
+  const r = await render({ "binary_sensor.boiler_heating_pump": "off" }, { ...config, circuit_style: "loop" });
+  assert.equal(r.hc.d, "M210 215 L210 390");
+  assert.equal(r.hcReturn, null);
+});
+
+test("circuit_labels: captions Vorlauf and Rücklauf", async () => {
+  const r = await render(heating, { ...config, circuit_labels: true });
+  assert.equal(r.captions, 2);
+  assert.ok(r.tiles[0].startsWith("Vorlauf"), r.tiles[0]);
+  assert.ok(r.tiles[1].startsWith("Rücklauf"), r.tiles[1]);
+});
+
+test("show_drain_pan false: no pan node, no pan line", async () => {
+  const r = await render({}, { ...config, show_drain_pan: false });
+  assert.equal(r.panNode, false);
+  assert.equal(r.pan, null);
+});
+
+test("active error: red circle bottom left with code and start", async () => {
+  const r = await render({ "sensor.boiler_last_error_code": "A11(3221) 20.12.2026 07:32 - now" });
+  assert.equal(r.errorNode, "A11");
+  assert.equal(r.errorLabel, "Störung seit 20.12. 07:32");
+});
+
+test("error over: no error circle", async () => {
+  const r = await render({});
+  assert.equal(r.errorNode, null);
+});
+
+test("grid is centred: middle column in the card's middle, outer columns equally far", async () => {
+  const { centres: c } = await render({});
+  assert.ok(Math.abs(c["node.hp"] - c.stage) < 0.5, `hp ${c["node.hp"]} vs card ${c.stage}`);
+  const left = c["node.hp"] - c["node.supply"];
+  const right = c["node.dhw"] - c["node.hp"];
+  assert.ok(Math.abs(left - right) < 0.5, `left ${left} vs right ${right}`);
 });

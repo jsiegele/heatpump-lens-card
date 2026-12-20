@@ -33,6 +33,8 @@ export interface Entities {
   drain_pan_temp?: string;
   drain_pan_heater?: string;
   heating_cable?: string;
+  /** EMS-ESP "last error code" sensors (heat pump, thermostat): one or a list. */
+  error?: string | string[];
 }
 
 export interface CardConfig {
@@ -45,6 +47,12 @@ export interface CardConfig {
   min_power_w?: number;
   /** Dot speed factor: 1 = default, 2 = twice as fast, 0.5 = half. */
   flow_speed?: number;
+  /** false hides the condensate pan even with drain_pan_temp set; default true. */
+  show_drain_pan?: boolean;
+  /** Underfloor heating drawn as two straight lines (default) or as a loop. */
+  circuit_style?: "lines" | "loop";
+  /** Captions "Vorlauf" / "Rücklauf" on the temperature boxes; default false. */
+  circuit_labels?: boolean;
   /** Range of the hot-water fill level. */
   dhw_min?: number;
   dhw_max?: number;
@@ -79,6 +87,37 @@ export interface Model {
   drainPanTemp: number | undefined;
   drainPanHeater: boolean;
   heatingCable: boolean;
+  /** Errors that are still active, in the order of the configured entities. */
+  errors: ActiveError[];
+}
+
+export interface ActiveError {
+  entity: string;
+  /** Display code, e.g. "A11"; the number when the display code is "--". */
+  code: string;
+  /** Start as "dd.mm.yyyy hh:mm". */
+  since: string;
+}
+
+/**
+ * EMS-ESP writes the last error with its start and, once it is over, its end:
+ * heat pump "A11(3221) 04.12.2026 07:32 - now" while active, "... - 04.12.2026 07:43"
+ * after; thermostat without an end while active, "...-04.12.2026 07:43" after.
+ * So: a start date followed by nothing or by "- now" means the error persists.
+ */
+export function parseActiveError(state: string | undefined): Omit<ActiveError, "entity"> | undefined {
+  const match = /^(\S+?)\((\d+)\)\s+(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2})\s*(?:-\s*now)?\s*$/.exec(state ?? "");
+  if (!match) return undefined;
+  const [, display, number, since] = match;
+  return { code: /^-+$/.test(display) ? number : display, since };
+}
+
+function activeErrors(hass: Hass, ids: string | string[] | undefined): ActiveError[] {
+  const list = typeof ids === "string" ? [ids] : (ids ?? []);
+  return list.flatMap((entity) => {
+    const error = parseActiveError(hass.states[entity]?.state);
+    return error ? [{ entity, ...error }] : [];
+  });
 }
 
 function num(hass: Hass, id?: string): number | undefined {
@@ -150,5 +189,6 @@ export function buildModel(hass: Hass, e: Entities): Model {
     drainPanTemp: num(hass, e.drain_pan_temp),
     drainPanHeater: isOn(hass, e.drain_pan_heater),
     heatingCable: isOn(hass, e.heating_cable),
+    errors: activeErrors(hass, e.error),
   };
 }

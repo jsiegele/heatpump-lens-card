@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Entities, type Hass, buildModel } from "../src/model.ts";
+import { type Entities, type Hass, buildModel, parseActiveError } from "../src/model.ts";
 
 const entities: Entities = {
   power: "sensor.power",
@@ -42,4 +42,43 @@ test("circuit is off while hot water charges", () => {
 
 test("circuit is off with the pump off", () => {
   assert.equal(model("heating", "off").hcActive, false);
+});
+
+// Error strings as EMS-ESP writes them (boiler.cpp / thermostat.cpp).
+test("heat pump error with an end is over", () => {
+  assert.equal(parseActiveError("--(5135) 03.09.2026 12:31 - 03.09.2026 12:32"), undefined);
+});
+
+test("thermostat error with an end is over", () => {
+  assert.equal(parseActiveError("A11(3221) 04.12.2026 07:32-04.12.2026 07:43"), undefined);
+});
+
+test("heat pump error ending in '- now' is active", () => {
+  assert.deepEqual(parseActiveError("A11(3221) 04.12.2026 07:32 - now"), { code: "A11", since: "04.12.2026 07:32" });
+});
+
+test("thermostat error without an end is active", () => {
+  assert.deepEqual(parseActiveError("A11(3221) 04.12.2026 07:32"), { code: "A11", since: "04.12.2026 07:32" });
+});
+
+test("display code '--' shows the error number", () => {
+  assert.equal(parseActiveError("--(5135) 03.09.2026 12:31 - now")?.code, "5135");
+});
+
+test("no clock, unknown or empty: no error", () => {
+  for (const state of ["A11(3221) @uptime 10 - 20 min", "A11(3221) 120 min", "unknown", "unavailable", "", undefined]) {
+    assert.equal(parseActiveError(state), undefined, String(state));
+  }
+});
+
+test("model lists only the active errors, in config order", () => {
+  const hass: Hass = {
+    states: {
+      "sensor.power": { state: "0", attributes: {} },
+      "sensor.hp_error": { state: "--(5135) 03.09.2026 12:31 - 03.09.2026 12:32", attributes: {} },
+      "sensor.rc_error": { state: "A11(3221) 20.12.2026 07:32", attributes: {} },
+    },
+  };
+  const m = buildModel(hass, { power: "sensor.power", error: ["sensor.hp_error", "sensor.rc_error"] });
+  assert.deepEqual(m.errors, [{ entity: "sensor.rc_error", code: "A11", since: "20.12.2026 07:32" }]);
 });

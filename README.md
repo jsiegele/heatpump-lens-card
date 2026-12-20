@@ -30,13 +30,17 @@ Assistant entities works.
 - **Warmwasser** (hot water): tank temperature as a fill level, target temperature.
 - **Heizstab** (heating rod): feeds the hot-water tank directly.
 - **Fußbodenheizung** (underfloor heating): two straight lines, flow down on the right,
-  return up on the left, each with its temperature; room temperature and target inside.
+  return up on the left, each with its temperature (or a loop with `circuit_style: loop`,
+  captions with `circuit_labels: true`); room temperature and target inside.
   The circuit counts as running only while the circuit pump runs **and** the heat pump
   heats or cools (EMS-ESP keeps the pump on while the heat pump is off or charges hot
   water). Otherwise one straight grey line is drawn, without flow and return.
 - **Kondenswanne** (condensate drain pan, bottom right): pan temperature and whether
   the pan heater or the heating cable runs. While one of them heats, the line from the
   heat pump carries a flow and the contour turns orange.
+- **Störung** (error, bottom left): appears only while an error is active, with the
+  error code and since when. Takes the EMS-ESP *last error code* sensors of the heat pump
+  and the thermostat; an error counts as active while it has no end time yet.
 - Dots only travel on lines that are active. Tap a node to open its history.
 
 ## Installation
@@ -65,6 +69,9 @@ flow_speed: 1        # dot speed: 2 = twice as fast, 0.5 = half
 min_power_w: 20      # below this the grid line counts as idle
 dhw_min: 35          # hot-water fill level range, °C
 dhw_max: 70
+circuit_style: lines # underfloor heating: lines (two straight lines) or loop
+circuit_labels: false # true adds the captions Vorlauf / Rücklauf to the temperatures
+show_drain_pan: true # false hides the condensate pan
 entities:
   power: sensor.boiler_compressor_current_power          # W or kW
   heat_output: sensor.boiler_compressor_power_output     # W or kW; without it the
@@ -87,6 +94,9 @@ entities:
   drain_pan_temp: sensor.boiler_drain_pan_temp_ta4                      # condensate pan
   drain_pan_heater: binary_sensor.boiler_condensate_reservoir_heating_ea0
   heating_cable: switch.boiler_heating_cable
+  error:                                                 # one entity or a list
+    - sensor.boiler_last_error_code
+    - sensor.thermostat_last_error_code
 ```
 
 The heat output reported by the heat pump is its own estimate, not a heat meter. The

@@ -69,6 +69,14 @@ export const styles = css`
     cursor: pointer;
   }
 
+  .node.error {
+    background: color-mix(in srgb, var(--wl-color) 22%, var(--ha-card-background, #fff));
+  }
+
+  .node.error .icon {
+    color: var(--wl-color);
+  }
+
   .node.off {
     border-color: var(--wl-line);
   }
@@ -237,10 +245,19 @@ export const styles = css`
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 2px;
     padding: 4px 6px;
     border-radius: 10px;
     background: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
     cursor: pointer;
+  }
+
+  .tile .caption {
+    font-size: calc(var(--wl-label-size) * 0.9);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--secondary-text-color);
+    white-space: nowrap;
   }
 
   .unavailable {
