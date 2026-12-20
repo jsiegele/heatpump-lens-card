@@ -63,6 +63,8 @@ async function render(overrides, cardConfig = config, language = "de") {
         errorLabel: [...root.querySelectorAll(".label.error span")].map((x) => x.textContent.trim()).join(" ") || null,
         captions: root.querySelectorAll(".tile .caption").length,
         hcOff: root.querySelector(".node.hc").classList.contains("off"),
+        supply: link("supply"),
+        supplyDots: dots("supply"),
         air: link("air"),
         airDots: [...root.querySelectorAll("svg.lines circle")]
           .filter((c) => c.querySelector("animateMotion").getAttribute("path") === root.querySelector("path.link.air")?.getAttribute("d"))
@@ -285,4 +287,21 @@ test("defrost with an active error: the error takes the place", async () => {
   const r = await render(defrost);
   assert.equal(r.defrostNode, false);
   assert.ok(r.errorNode);
+});
+
+test("compressor off, standby draw: thin grid line with travelling dots", async () => {
+  const r = await render({
+    "binary_sensor.boiler_hp_compressor": "off",
+    "sensor.boiler_compressor_activity": "off",
+    "sensor.boiler_compressor_current_power": "63",
+    "sensor.boiler_compressor_power_output": ["0", "kW"],
+  });
+  assert.equal(r.supply.active, true);
+  assert.equal(r.supply.width, "3px");
+  assert.equal(r.supplyDots, 3);
+});
+
+test("compressor on: grid line as thick as its share", async () => {
+  const r = await render({ "sensor.boiler_compressor_activity": "heating" });
+  assert.notEqual(r.supply.width, "3px");
 });

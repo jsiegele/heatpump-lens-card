@@ -449,12 +449,13 @@ function visibleLinks(m: Model, hasPan: boolean): LinkKey[] {
   return LINK_KEYS.filter((k) => (k !== "hcReturn" || m.hcActive) && (k !== "pan" || hasPan));
 }
 
-/** Line widths of the two feeds in the ratio grid power : environment heat. */
+/** Line widths of the two feeds in the ratio grid power : environment heat.
+ *  With the compressor off only the standby draw flows: thin lines. */
 function feedWidths(m: Model): Partial<Record<LinkKey, number>> {
   const power = m.power ?? 0;
   const environment = m.environment ?? 0;
   const total = power + environment;
-  if (total <= 0) return { pan: PAN_LINE_W };
+  if (!m.compressorOn || total <= 0) return { pan: PAN_LINE_W };
   return {
     pan: PAN_LINE_W,
     supply: LINE_W + (FEED_SPREAD * power) / total,
