@@ -1,6 +1,7 @@
 import { LitElement, type TemplateResult, html, nothing, svg } from "lit";
 import { type CardConfig, type Hass, type Mode, type Model, buildModel } from "./model";
 import { copColor, copGauge } from "./gauge";
+import { type Strings, stringsFor } from "./i18n";
 import { styles } from "./styles";
 
 const VIEW_W = 420;
@@ -19,11 +20,11 @@ const COLOR = {
   aux: "#e6b422",
 };
 
-const MODE: Record<Mode, { label: string; color: string }> = {
-  heating: { label: "Heizen", color: "#e68f4e" },
-  hot_water: { label: "Warmwasser", color: "#d22d2d" },
-  cooling: { label: "Kühlen", color: "#3a8df7" },
-  idle: { label: "Bereit", color: "#9e9e9e" },
+const MODE_COLOR: Record<Mode, string> = {
+  heating: "#e68f4e",
+  hot_water: "#d22d2d",
+  cooling: "#3a8df7",
+  idle: "#9e9e9e",
 };
 
 type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "pan" | "error";
@@ -100,7 +101,7 @@ class WpLensCard extends LitElement {
   config?: CardConfig;
 
   setConfig(config: CardConfig): void {
-    if (!config?.entities?.power) throw new Error("entities.power fehlt");
+    if (!config?.entities?.power) throw new Error("entities.power is required");
     this.config = config;
   }
 
@@ -187,35 +188,35 @@ class WpLensCard extends LitElement {
         ${icon("mdi:flash")}
         <div class="value ${m.power === undefined ? "unavailable" : ""}">${this.fmtPower(m.power)}</div>
       `)}
-      ${label("supply", "below", "Strom", "Netz")}
+      ${label("supply", "below", this.t().grid, this.t().gridSub)}
     `;
   }
 
   private renderAir(m: Model) {
     const spinning = m.compressorOn && (m.fanSpeed ?? 0) > 0;
     const spin = spinning ? `${(3.5 - (2.5 * (m.fanSpeed ?? 0)) / 100).toFixed(2)}s` : "0s";
-    const second = m.fanSpeed !== undefined ? `Lüfter ${this.fmt(m.fanSpeed, 0, "%")}` : undefined;
+    const second = m.fanSpeed !== undefined ? this.t().fan(this.fmt(m.fanSpeed, 0, "%")) : undefined;
     return html`
       ${this.node("air", COLOR.air, !m.compressorOn, this.config?.entities.outside_temp, html`
         ${icon("mdi:fan", spinning, spin)}
         <div class="value">${this.fmtPower(m.environment)}</div>
         <div class="sub">${this.fmt(m.outsideTemp, 1, "°C")}</div>
       `)}
-      ${label("air", "above", "Außenluft", second)}
+      ${label("air", "above", this.t().air, second)}
     `;
   }
 
   private renderHeatPump(m: Model) {
-    const mode = MODE[m.mode];
+    const color = MODE_COLOR[m.mode];
     const e = this.config?.entities;
     return html`
-      ${this.node("hp", mode.color, false, e?.compressor_speed ?? e?.activity ?? e?.power, html`
-        ${heatPumpRings(m, mode.color)}
+      ${this.node("hp", color, false, e?.compressor_speed ?? e?.activity ?? e?.power, html`
+        ${heatPumpRings(m, color)}
         ${icon("mdi:heat-pump")}
         <div class="value">${this.fmt(m.compressorOn ? m.compressorSpeed : 0, 0, "%")}</div>
-        <div class="sub">Verdichter</div>
+        <div class="sub">${this.t().compressor}</div>
       `)}
-      ${label("hp", "below", mode.label)}
+      ${label("hp", "below", this.t().modes[m.mode])}
     `;
   }
 
@@ -224,11 +225,11 @@ class WpLensCard extends LitElement {
   private renderCop(m: Model) {
     const shown = m.copNow ?? m.cop;
     if (shown === undefined) return nothing;
-    const daily = m.copNow !== undefined && m.cop !== undefined ? `Ø Tag ${this.fmt(m.cop, 2, "")}` : undefined;
+    const daily = m.copNow !== undefined && m.cop !== undefined ? this.t().copDaily(this.fmt(m.cop, 2, "")) : undefined;
     // Compressor idle: the needle already shows the daily figure, the label says so.
     return html`
-      ${this.node("cop", copColor(shown), false, this.config?.entities.cop, copGauge(shown, this.fmt(shown, 2, ""), m.copNow !== undefined ? "jetzt" : "Ø Tag"))}
-      ${label("cop", "above", "COP", daily ?? "Verdichter aus")}
+      ${this.node("cop", copColor(shown), false, this.config?.entities.cop, copGauge(shown, this.fmt(shown, 2, ""), m.copNow !== undefined ? this.t().copNow : this.t().copDay))}
+      ${label("cop", "above", this.t().cop, daily ?? this.t().compressorOff)}
     `;
   }
 
@@ -238,30 +239,30 @@ class WpLensCard extends LitElement {
     const min = this.config?.dhw_min ?? 35;
     const max = this.config?.dhw_max ?? 70;
     const level = m.dhwTemp === undefined ? 0 : clamp((m.dhwTemp - min) / (max - min), 0, 1);
-    const target = m.dhwTarget !== undefined ? `Soll ${this.fmt(m.dhwTarget, 0, "°C")}` : "";
-    const second = m.dhwCharging ? `${target} · lädt` : target;
+    const target = m.dhwTarget !== undefined ? this.t().target(this.fmt(m.dhwTarget, 0, "°C")) : "";
+    const second = m.dhwCharging ? `${target} · ${this.t().charging}` : target;
     return html`
       ${this.node("dhw", COLOR.dhw, false, this.config?.entities.dhw_temp, html`
         <div class="fill-clip"><div class="fill" style="height:${level * 100}%;background:${COLOR.dhw}"></div></div>
         ${icon("mdi:water-boiler")}
         <div class="value">${this.fmt(m.dhwTemp, 1, "°C")}</div>
       `)}
-      ${label("dhw", "below", "Warmwasser", second)}
+      ${label("dhw", "below", this.t().dhw, second)}
     `;
   }
 
   private renderCircuit(m: Model) {
     const e = this.config?.entities;
-    const target = m.roomTarget !== undefined ? `Soll ${this.fmt(m.roomTarget, 0, "°C")}` : undefined;
+    const target = m.roomTarget !== undefined ? this.t().target(this.fmt(m.roomTarget, 0, "°C")) : undefined;
     return html`
       ${this.node("hc", COLOR.hc, !m.hcActive, e?.room_temp ?? e?.hc_flow_temp, html`
         ${icon("mdi:heat-wave")}
         <div class="value">${this.fmt(m.roomTemp, 1, "°C")}</div>
-        <div class="sub">Raum</div>
+        <div class="sub">${this.t().room}</div>
       `)}
-      ${label("hc", "below", "Fußbodenheizung", target)}
-      ${m.hcActive ? this.tile("flow", "Vorlauf", this.fmt(m.hcFlow, 1, "°C"), COLOR.hc, e?.hc_flow_temp) : nothing}
-      ${m.hcActive ? this.tile("return", "Rücklauf", this.fmt(m.hcReturn, 1, "°C"), COLOR.hcReturn, e?.hc_return_temp) : nothing}
+      ${label("hc", "below", this.t().floor, target)}
+      ${m.hcActive ? this.tile("flow", this.t().flow, this.fmt(m.hcFlow, 1, "°C"), COLOR.hc, e?.hc_flow_temp) : nothing}
+      ${m.hcActive ? this.tile("return", this.t().return, this.fmt(m.hcReturn, 1, "°C"), COLOR.hcReturn, e?.hc_return_temp) : nothing}
     `;
   }
 
@@ -288,7 +289,7 @@ class WpLensCard extends LitElement {
       ${this.node("aux", COLOR.aux, !m.auxOn, this.config.entities.aux_heater, html`
         ${icon("mdi:heating-coil")}
       `)}
-      ${label("aux", "above", "Heizstab", m.auxOn ? "Ein" : "Aus")}
+      ${label("aux", "above", this.t().aux, m.auxOn ? this.t().on : this.t().off)}
     `;
   }
 
@@ -298,18 +299,18 @@ class WpLensCard extends LitElement {
     const heating = m.drainPanHeater || m.heatingCable;
     const state =
       m.drainPanHeater && m.heatingCable
-        ? "Wanne + Kabel an"
+        ? this.t().panAndCable
         : m.drainPanHeater
-          ? "Wannenheizung an"
+          ? this.t().panHeater
           : m.heatingCable
-            ? "Heizkabel an"
-            : "Heizung aus";
+            ? this.t().cable
+            : this.t().panOff;
     return html`
       ${this.node("pan", heating ? COLOR.panHeat : COLOR.pan, false, e.drain_pan_temp, html`
         ${icon("mdi:water-thermometer")}
         <div class="value">${this.fmt(m.drainPanTemp, 1, "°C")}</div>
       `)}
-      ${label("pan", "below", "Kondenswanne", state)}
+      ${label("pan", "below", this.t().pan, state)}
     `;
   }
 
@@ -317,13 +318,14 @@ class WpLensCard extends LitElement {
   private renderError(m: Model) {
     const [first] = m.errors;
     if (!first) return nothing;
-    const second = m.errors.length > 1 ? `${m.errors.length} Störungen` : `seit ${first.since.slice(0, 5)}. ${first.since.slice(11)}`;
+    const second =
+      m.errors.length > 1 ? this.t().faults(m.errors.length) : this.t().since(`${first.since.slice(0, 5)}.`, first.since.slice(11));
     return html`
       ${this.node("error", COLOR.error, false, first.entity, html`
         ${icon("mdi:alert-circle")}
         <div class="value">${first.code}</div>
       `)}
-      ${label("error", "below", "Störung", second)}
+      ${label("error", "below", this.t().fault, second)}
     `;
   }
 
@@ -333,6 +335,16 @@ class WpLensCard extends LitElement {
     return html`<div class="node ${key} ${off ? "off" : ""}" style=${style} @click=${() => this.moreInfo(entity)}>
       ${body}
     </div>`;
+  }
+
+  /** The configured language, else the language of the HA profile. */
+  private language(): string {
+    // "de_AT" is not a valid locale for number formatting; "de-AT" is.
+    return (this.config?.language ?? this.hass?.locale?.language ?? "en").replace("_", "-");
+  }
+
+  private t(): Strings {
+    return stringsFor(this.language());
   }
 
   private moreInfo(entityId: string | undefined): void {
@@ -347,7 +359,7 @@ class WpLensCard extends LitElement {
 
   private fmt(value: number | undefined, decimals: number, unit: string): string {
     if (value === undefined) return "–";
-    const text = value.toLocaleString(this.hass?.locale?.language ?? "de", {
+    const text = value.toLocaleString(this.language(), {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     });

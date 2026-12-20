@@ -65,6 +65,7 @@ its part. The example uses the entity names EMS-ESP creates.
 type: custom:wp-lens-card
 title: Wärmepumpe
 show_title: true     # false hides the title
+language: en         # en or de; default: the language of your HA profile
 flow_speed: 1        # dot speed: 2 = twice as fast, 0.5 = half
 min_power_w: 20      # below this the grid line counts as idle
 dhw_min: 35          # hot-water fill level range, °C
@@ -112,17 +113,29 @@ npm run typecheck
 # Tests: model logic, plus rendering in Chromium (after a build; CHROMIUM=<path> optional)
 npm test
 # PNG preview, light and dark, from sample states (needs a Chromium for Playwright):
-node scripts/preview.mjs scripts/sample-states.json /tmp/preview [chromium-path]
+node scripts/preview.mjs scripts/sample-states.json /tmp/preview [chromium-path] [en|de]
 ```
 
+### Languages
+
+The card speaks English and German and follows the language of your HA profile
+(English for any other language). The texts live in [src/i18n.ts](src/i18n.ts): to add a
+language, copy the `en` block, translate it, add it to `LANGUAGES` and open a pull
+request. A test checks that every language has every text.
+
 ## Deutsch
+
+| ![Helles Design](docs/preview-de-light.png) | ![Dunkles Design](docs/preview-de-dark.png) |
+|---|---|
 
 Wärmepumpen-Flusskarte für Home Assistant im Look der EnerLens-Card. Strom (links) und
 Außenluft (oben) fließen in die Wärmepumpe, die Wärme geht in den Warmwasserspeicher
 und den Heizkreis der Fußbodenheizung (Vorlauf rechts nach unten, Rücklauf links nach oben;
 nur bei laufender Pumpe und Heiz-/Kühlbetrieb). Der COP-Tacho
 zeigt den aktuellen COP, darüber den Tageswert. Installation über
-Einstellungen → Marketplace → *Add from link*, Konfiguration siehe oben.
+Einstellungen → Marketplace → *Add from link*, Konfiguration siehe oben. Die Karte
+übernimmt die Sprache aus deinem HA-Profil; mit `language: de` bzw. `language: en` lässt
+sie sich fest einstellen.
 
 ## License
 

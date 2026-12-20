@@ -1,14 +1,16 @@
 // Renders dist/wp-lens-card.js with sample states to a PNG, light and dark.
-//   node scripts/preview.mjs states.json out-prefix [chromium-path]
-// states.json: { "sensor.x": "12.3", ... } plus "_config" with the card config.
+//   node scripts/preview.mjs states.json out-prefix [chromium-path] [language]
+// states.json: { "sensor.x": "12.3", ... } plus "_config" with the card config and
+// optionally "_titles" with the card title per language. language defaults to "en".
 import { readFileSync } from "node:fs";
 import * as mdi from "@mdi/js";
 import { chromium } from "playwright";
 
-const [, , statesFile, outPrefix, executablePath] = process.argv;
+const [, , statesFile, outPrefix, executablePath, language = "en"] = process.argv;
 const input = JSON.parse(readFileSync(statesFile, "utf8"));
-const config = input._config;
+const config = { ...input._config, title: input._titles?.[language] ?? input._config.title };
 delete input._config;
+delete input._titles;
 const states = Object.fromEntries(
   // A value is a state string, or [state, unit] for sensors that need a unit.
   Object.entries(input).map(([id, v]) => [
@@ -51,14 +53,14 @@ for (const [name, vars] of Object.entries(themes)) {
   await page.addScriptTag({ content: stubs });
   await page.addScriptTag({ type: "module", content: card });
   await page.evaluate(
-    async ([config, states]) => {
+    async ([config, states, language]) => {
       await customElements.whenDefined("wp-lens-card");
       const el = document.createElement("wp-lens-card");
       el.setConfig(config);
-      el.hass = { states, locale: { language: "de" } };
+      el.hass = { states, locale: { language } };
       document.getElementById("host").appendChild(el);
     },
-    [config, states],
+    [config, states, language],
   );
   await page.waitForTimeout(1200);
   await page.locator("#host").screenshot({ path: `${outPrefix}-${name}.png` });

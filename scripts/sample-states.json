@@ -1,4 +1,8 @@
 {
+  "_titles": {
+    "en": "Heat pump",
+    "de": "Wärmepumpe"
+  },
   "_config": {
     "type": "custom:wp-lens-card",
     "title": "Wärmepumpe",

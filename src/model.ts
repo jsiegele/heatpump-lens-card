@@ -40,6 +40,8 @@ export interface Entities {
 export interface CardConfig {
   type: string;
   title?: string;
+  /** Card language, e.g. "en" or "de"; default: the language of the HA profile. */
+  language?: string;
   /** false hides the title without removing it from the config. */
   show_title?: boolean;
   entities: Entities;

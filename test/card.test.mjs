@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const card = readFileSync(new URL("../dist/wp-lens-card.js", import.meta.url), "utf8");
 const sample = JSON.parse(readFileSync(new URL("../scripts/sample-states.json", import.meta.url), "utf8"));
-const { _config: config, ...sampleStates } = sample;
+const { _config: config, _titles, ...sampleStates } = sample;
 
 let browser;
 before(async () => {
@@ -16,7 +16,7 @@ before(async () => {
 after(() => browser?.close());
 
 /** Renders the card with the sample states, changed by `overrides`, and reads the result. */
-async function render(overrides, cardConfig = config) {
+async function render(overrides, cardConfig = config, language = "de") {
   const states = Object.fromEntries(
     Object.entries({ ...sampleStates, ...overrides }).map(([id, v]) => [
       id,
@@ -28,11 +28,11 @@ async function render(overrides, cardConfig = config) {
   await page.addScriptTag({ content: 'customElements.define("ha-icon", class extends HTMLElement {});' });
   await page.addScriptTag({ type: "module", content: card });
   const result = await page.evaluate(
-    async ([cardConfig, states]) => {
+    async ([cardConfig, states, language]) => {
       await customElements.whenDefined("wp-lens-card");
       const el = document.createElement("wp-lens-card");
       el.setConfig(cardConfig);
-      el.hass = { states, locale: { language: "de" } };
+      el.hass = { states, locale: { language } };
       document.getElementById("host").appendChild(el);
       await el.updateComplete;
       const root = el.shadowRoot;
@@ -51,6 +51,8 @@ async function render(overrides, cardConfig = config) {
         hcDots: dots("hc"),
         tiles: [...root.querySelectorAll(".tile")].map((t) => t.textContent.trim().replace(/\s+/g, " ")),
         panNode: !!root.querySelector(".node.pan"),
+        titles: [...root.querySelectorAll(".label > span:first-child")].map((x) => x.textContent.trim()),
+        tileValue: root.querySelector(".tile .value")?.textContent.trim() ?? null,
         centres: Object.fromEntries(["stage", "node.supply", "node.hp", "node.dhw"].map((k) => {
           const b = root.querySelector(`.${k}`).getBoundingClientRect();
           return [k, b.left + b.width / 2];
@@ -63,7 +65,7 @@ async function render(overrides, cardConfig = config) {
         panLabelTop: top(".label.pan"),
       };
     },
-    [cardConfig, states],
+    [cardConfig, states, language],
   );
   await page.close();
   return result;
@@ -184,4 +186,29 @@ test("grid is centred: middle column in the card's middle, outer columns equally
   const left = c["node.hp"] - c["node.supply"];
   const right = c["node.dhw"] - c["node.hp"];
   assert.ok(Math.abs(left - right) < 0.5, `left ${left} vs right ${right}`);
+});
+
+test("English HA profile: English texts and number format", async () => {
+  const r = await render(heating, { ...config, circuit_labels: true }, "en");
+  for (const text of ["Power", "Outside air", "Hot water", "Floor heating", "Drain pan", "Fault", "Heating"]) {
+    assert.ok(r.titles.includes(text), `${text} missing in ${r.titles}`);
+  }
+  assert.ok(r.tiles[0].startsWith("Flow"), r.tiles[0]);
+  assert.equal(r.tileValue, "27.0 °C");
+});
+
+test("language in the config wins over the HA profile", async () => {
+  const r = await render({}, { ...config, language: "de" }, "en");
+  assert.ok(r.titles.includes("Fußbodenheizung"), String(r.titles));
+});
+
+test("unknown HA language falls back to English", async () => {
+  const r = await render({}, config, "fr");
+  assert.ok(r.titles.includes("Floor heating"), String(r.titles));
+});
+
+test("regional German with underscore: German texts, German number format", async () => {
+  const r = await render(heating, config, "de_AT");
+  assert.ok(r.titles.includes("Fußbodenheizung"), String(r.titles));
+  assert.equal(r.tileValue, "27,0 °C");
 });

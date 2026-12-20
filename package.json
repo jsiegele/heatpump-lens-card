@@ -1,6 +1,6 @@
 {
   "name": "heatpump-lens-card",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Heat pump flow card for Home Assistant in the style of the EnerLens card",
   "type": "module",
   "private": true,
