@@ -60,7 +60,7 @@ export interface CardConfig {
   dhw_max?: number;
 }
 
-export type Mode = "heating" | "hot_water" | "cooling" | "idle";
+export type Mode = "heating" | "hot_water" | "cooling" | "defrost" | "idle";
 
 export interface Model {
   power: number | undefined;
@@ -70,7 +70,8 @@ export interface Model {
   mode: Mode;
   compressorSpeed: number | undefined;
   cop: number | undefined;
-  /** Heat output divided by grid power, only while the compressor runs. */
+  /** Heat output divided by grid power, only while the compressor heats or cools:
+   *  during defrost the output is 0 and a COP of 0 would look like a fault. */
   copNow: number | undefined;
   outsideTemp: number | undefined;
   fanSpeed: number | undefined;
@@ -83,7 +84,8 @@ export interface Model {
   roomTemp: number | undefined;
   roomTarget: number | undefined;
   hcPump: boolean;
-  /** Heat goes into the floor: the pump runs and the heat pump heats or cools.
+  /** Water flows through the floor: the pump runs and the heat pump heats, cools
+   *  or defrosts (then it takes heat back from the floor to thaw the evaporator).
    *  The pump also circulates while the heat pump is off or charges hot water. */
   hcActive: boolean;
   drainPanTemp: number | undefined;
@@ -150,6 +152,7 @@ function isOn(hass: Hass, id?: string): boolean {
 /** EMS-ESP reports the activity as free text ("heating", "hot water", ...). */
 function modeOf(activity: string | undefined, compressorOn: boolean): Mode {
   const text = (activity ?? "").toLowerCase();
+  if (text.includes("defrost") || text.includes("abtau")) return "defrost";
   if (text.includes("hot water") || text.includes("dhw") || text.includes("warmwasser")) {
     return "hot_water";
   }
@@ -171,7 +174,7 @@ export function buildModel(hass: Hass, e: Entities): Model {
   return {
     power,
     environment: environmentOf(power, heat, cop),
-    copNow: compressorOn && heat !== undefined && power ? heat / power : undefined,
+    copNow: compressorOn && mode !== "defrost" && heat !== undefined && power ? heat / power : undefined,
     compressorOn,
     mode,
     compressorSpeed: num(hass, e.compressor_speed),
@@ -187,7 +190,7 @@ export function buildModel(hass: Hass, e: Entities): Model {
     roomTemp: num(hass, e.room_temp),
     roomTarget: num(hass, e.room_target),
     hcPump,
-    hcActive: hcPump && (mode === "heating" || mode === "cooling"),
+    hcActive: hcPump && (mode === "heating" || mode === "cooling" || mode === "defrost"),
     drainPanTemp: num(hass, e.drain_pan_temp),
     drainPanHeater: isOn(hass, e.drain_pan_heater),
     heatingCable: isOn(hass, e.heating_cable),

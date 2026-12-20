@@ -18,16 +18,21 @@ const COLOR = {
   error: "#d22d2d",
   panHeat: "#e68f4e",
   aux: "#e6b422",
+  /** Heat going out to thaw the outdoor unit. */
+  defrost: "#7abbe0",
 };
 
-const MODE_COLOR: Record<Mode, string> = {
+/** Defrost has its own circle bottom left; the heat pump itself shows "heating". */
+type HeatPumpMode = Exclude<Mode, "defrost">;
+
+const MODE_COLOR: Record<HeatPumpMode, string> = {
   heating: "#e68f4e",
   hot_water: "#d22d2d",
   cooling: "#3a8df7",
   idle: "#9e9e9e",
 };
 
-type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "pan" | "error";
+type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "pan" | "error" | "defrost";
 
 const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   air: { x: 210, y: 80, r: 34 },
@@ -43,6 +48,8 @@ const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   pan: { x: 359, y: 398, r: 34 },
   /** Active error, bottom left: mirrors the pan in the column of the grid node. */
   error: { x: 61, y: 398, r: 34 },
+  /** Defrost shares the error's place; an active error takes precedence. */
+  defrost: { x: 61, y: 398, r: 34 },
 };
 
 /** Every line runs from where the heat or power comes from to where it goes.
@@ -126,11 +133,11 @@ class WpLensCard extends LitElement {
           : nothing}
         <div class="stage" style="aspect-ratio:${VIEW_W}/${VIEW_H}">
           <svg class="lines" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet">
-            ${visibleLinks(m, this.showPan()).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W))}
+            ${visibleLinks(m, this.showPan()).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W, m.mode === "defrost" && k === "air"))}
           </svg>
           ${this.renderSupply(m)} ${this.renderAir(m)} ${this.renderHeatPump(m)} ${this.renderCop(m)}
           ${this.renderDhw(m)} ${this.renderCircuit(m)} ${this.renderAux(m)}
-          ${this.renderPan(m)} ${this.renderError(m)}
+          ${this.renderPan(m)} ${m.errors.length ? this.renderError(m) : this.renderDefrost(m)}
         </div>
       </ha-card>
     `;
@@ -152,8 +159,9 @@ class WpLensCard extends LitElement {
    * Dots use SMIL animateMotion: Lit keeps the elements across updates, so they
    * run on instead of restarting with every state change.
    */
-  private renderLink(key: LinkKey, active: boolean, dur: number, width: number) {
-    const color = key === "pan" ? COLOR.panHeat : COLOR[key];
+  /** `backwards`: dots run from the heat pump out to the outside air (defrost). */
+  private renderLink(key: LinkKey, active: boolean, dur: number, width: number, backwards = false) {
+    const color = backwards ? COLOR.defrost : key === "pan" ? COLOR.panHeat : COLOR[key];
     if (!active) {
       const d = key === "hc" ? HC_IDLE_PATH : this.path(key);
       return svg`<path class="link idle ${key}" style="stroke-width:${width}" d=${d}></path>`;
@@ -163,7 +171,8 @@ class WpLensCard extends LitElement {
     const dots = Array.from({ length: count }, (_, i) => {
       const begin = `-${((dur / count) * i).toFixed(2)}s`;
       return svg`<circle r=${r} fill=${color}>
-        <animateMotion dur="${dur}s" begin=${begin} repeatCount="indefinite" path=${this.path(key)}></animateMotion>
+        <animateMotion dur="${dur}s" begin=${begin} repeatCount="indefinite" path=${this.path(key)}
+          keyPoints=${backwards ? "1;0" : "0;1"} keyTimes="0;1" calcMode="linear"></animateMotion>
       </circle>`;
     });
     return svg`<path class="link active ${key}" style="stroke:${color};stroke-width:${width}" d=${this.path(key)}></path>${dots}`;
@@ -207,7 +216,8 @@ class WpLensCard extends LitElement {
   }
 
   private renderHeatPump(m: Model) {
-    const color = MODE_COLOR[m.mode];
+    const mode: HeatPumpMode = m.mode === "defrost" ? "heating" : m.mode;
+    const color = MODE_COLOR[mode];
     const e = this.config?.entities;
     return html`
       ${this.node("hp", color, false, e?.compressor_speed ?? e?.activity ?? e?.power, html`
@@ -216,7 +226,7 @@ class WpLensCard extends LitElement {
         <div class="value">${this.fmt(m.compressorOn ? m.compressorSpeed : 0, 0, "%")}</div>
         <div class="sub">${this.t().compressor}</div>
       `)}
-      ${label("hp", "below", this.t().modes[m.mode])}
+      ${label("hp", "below", this.t().modes[mode])}
     `;
   }
 
@@ -225,11 +235,19 @@ class WpLensCard extends LitElement {
   private renderCop(m: Model) {
     const shown = m.copNow ?? m.cop;
     if (shown === undefined) return nothing;
-    const daily = m.copNow !== undefined && m.cop !== undefined ? this.t().copDaily(this.fmt(m.cop, 2, "")) : undefined;
-    // Compressor idle: the needle already shows the daily figure, the label says so.
+    const t = this.t();
+    const dailyText = m.cop !== undefined ? t.copDaily(this.fmt(m.cop, 2, "")) : undefined;
+    // Defrost: the needle shows the daily figure, captioned "Abtauen".
+    // Compressor idle: the needle shows the daily figure, the label says so.
+    const [caption, second] =
+      m.mode === "defrost"
+        ? [t.modes.defrost, dailyText]
+        : m.copNow !== undefined
+          ? [t.copNow, dailyText]
+          : [t.copDay, t.compressorOff];
     return html`
-      ${this.node("cop", copColor(shown), false, this.config?.entities.cop, copGauge(shown, this.fmt(shown, 2, ""), m.copNow !== undefined ? this.t().copNow : this.t().copDay))}
-      ${label("cop", "above", this.t().cop, daily ?? this.t().compressorOff)}
+      ${this.node("cop", copColor(shown), false, this.config?.entities.cop, copGauge(shown, this.fmt(shown, 2, ""), caption))}
+      ${label("cop", "above", t.cop, second)}
     `;
   }
 
@@ -315,6 +333,14 @@ class WpLensCard extends LitElement {
   }
 
   /** Shown only while an error is active; the first one, with a count if there are more. */
+  private renderDefrost(m: Model) {
+    if (m.mode !== "defrost") return nothing;
+    return html`
+      ${this.node("defrost", COLOR.defrost, false, this.config?.entities.activity, icon("mdi:snowflake-melt"))}
+      ${label("defrost", "below", this.t().modes.defrost, this.t().defrostSub)}
+    `;
+  }
+
   private renderError(m: Model) {
     const [first] = m.errors;
     if (!first) return nothing;

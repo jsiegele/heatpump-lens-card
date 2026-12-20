@@ -29,6 +29,8 @@ export interface Strings {
   panHeater: string;
   cable: string;
   panOff: string;
+  /** Second line under the defrost circle. */
+  defrostSub: string;
   fault: string;
   faults: (count: number) => string;
   /** date as "dd.mm.", time as "hh:mm" (EMS-ESP gives day before month). */
@@ -42,7 +44,7 @@ const en: Strings = {
   fan: (speed) => `Fan ${speed}`,
   compressor: "Compressor",
   compressorOff: "Compressor off",
-  modes: { heating: "Heating", hot_water: "Hot water", cooling: "Cooling", idle: "Standby" },
+  modes: { heating: "Heating", hot_water: "Hot water", cooling: "Cooling", defrost: "Defrost", idle: "Standby" },
   cop: "COP",
   copNow: "now",
   copDay: "Ø day",
@@ -62,6 +64,7 @@ const en: Strings = {
   panHeater: "Pan heater on",
   cable: "Heating cable on",
   panOff: "Heating off",
+  defrostSub: "Outdoor unit",
   fault: "Fault",
   faults: (count) => `${count} faults`,
   since: (date, time) => `since ${date} ${time}`,
@@ -74,7 +77,7 @@ const de: Strings = {
   fan: (speed) => `Lüfter ${speed}`,
   compressor: "Verdichter",
   compressorOff: "Verdichter aus",
-  modes: { heating: "Heizen", hot_water: "Warmwasser", cooling: "Kühlen", idle: "Bereit" },
+  modes: { heating: "Heizen", hot_water: "Warmwasser", cooling: "Kühlen", defrost: "Abtauen", idle: "Bereit" },
   cop: "COP",
   copNow: "jetzt",
   copDay: "Ø Tag",
@@ -94,6 +97,7 @@ const de: Strings = {
   panHeater: "Wannenheizung an",
   cable: "Heizkabel an",
   panOff: "Heizung aus",
+  defrostSub: "Außeneinheit",
   fault: "Störung",
   faults: (count) => `${count} Störungen`,
   since: (date, time) => `seit ${date} ${time}`,

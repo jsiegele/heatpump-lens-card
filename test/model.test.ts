@@ -44,6 +44,28 @@ test("circuit is off with the pump off", () => {
   assert.equal(model("heating", "off").hcActive, false);
 });
 
+// During defrost the heat pump takes heat from the floor: water keeps flowing.
+test("defrost: own mode, circuit stays active", () => {
+  const m = model("defrost", "on");
+  assert.equal(m.mode, "defrost");
+  assert.equal(m.hcActive, true);
+});
+
+test("defrost: no COP right now, the heat output is 0 then", () => {
+  const hass: Hass = {
+    states: {
+      "sensor.power": { state: "1200", attributes: {} },
+      "sensor.heat": { state: "0", attributes: {} },
+      "binary_sensor.compressor": { state: "on", attributes: {} },
+      "sensor.activity": { state: "defrost", attributes: {} },
+    },
+  };
+  const e = { ...entities, heat_output: "sensor.heat" };
+  assert.equal(buildModel(hass, e).copNow, undefined);
+  hass.states["sensor.activity"] = { state: "heating", attributes: {} };
+  assert.equal(buildModel(hass, e).copNow, 0);
+});
+
 // Error strings as EMS-ESP writes them (boiler.cpp / thermostat.cpp).
 test("heat pump error with an end is over", () => {
   assert.equal(parseActiveError("--(5135) 03.09.2026 12:31 - 03.09.2026 12:32"), undefined);

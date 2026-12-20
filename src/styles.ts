@@ -69,11 +69,13 @@ export const styles = css`
     cursor: pointer;
   }
 
-  .node.error {
+  .node.error,
+  .node.defrost {
     background: color-mix(in srgb, var(--wl-color) 22%, var(--ha-card-background, #fff));
   }
 
-  .node.error .icon {
+  .node.error .icon,
+  .node.defrost .icon {
     color: var(--wl-color);
   }
 

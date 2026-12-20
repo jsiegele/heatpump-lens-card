@@ -33,7 +33,7 @@ Assistant entities works.
   return up on the left, each with its temperature (or a loop with `circuit_style: loop`,
   captions with `circuit_labels: true`); room temperature and target inside.
   The circuit counts as running only while the circuit pump runs **and** the heat pump
-  heats or cools (EMS-ESP keeps the pump on while the heat pump is off or charges hot
+  heats, cools or defrosts (EMS-ESP keeps the pump on while the heat pump is off or charges hot
   water). Otherwise one straight grey line is drawn, without flow and return.
 - **Kondenswanne** (condensate drain pan, bottom right): pan temperature and whether
   the pan heater or the heating cable runs. While one of them heats, the line from the
@@ -41,6 +41,11 @@ Assistant entities works.
 - **Störung** (error, bottom left): appears only while an error is active, with the
   error code and since when. Takes the EMS-ESP *last error code* sensors of the heat pump
   and the thermostat; an error counts as active while it has no end time yet.
+- **Abtauen** (defrost, same place): while the heat pump defrosts (activity `defrost`),
+  an ice-blue circle bottom left. The dots on the outside-air line then run back from
+  the heat pump to the outdoor unit, the COP gauge shows the daily figure instead of a
+  meaningless 0, and the floor circuit keeps flowing, since the heat for thawing comes
+  from the floor. An active error takes precedence over the defrost circle.
 - Dots only travel on lines that are active. Tap a node to open its history.
 
 ## Installation
@@ -132,7 +137,9 @@ Wärmepumpen-Flusskarte für Home Assistant im Look der EnerLens-Card. Strom (li
 Außenluft (oben) fließen in die Wärmepumpe, die Wärme geht in den Warmwasserspeicher
 und den Heizkreis der Fußbodenheizung (Vorlauf rechts nach unten, Rücklauf links nach oben;
 nur bei laufender Pumpe und Heiz-/Kühlbetrieb). Der COP-Tacho
-zeigt den aktuellen COP, darüber den Tageswert. Installation über
+zeigt den aktuellen COP, darüber den Tageswert. Beim Abtauen erscheint links unten
+(am Platz der Störungsanzeige) ein eisblauer Kreis „Abtauen“, und die Punkte laufen von
+der Wärmepumpe zurück zur Außeneinheit. Installation über
 Einstellungen → Marketplace → *Add from link*, Konfiguration siehe oben. Die Karte
 übernimmt die Sprache aus deinem HA-Profil; mit `language: de` bzw. `language: en` lässt
 sie sich fest einstellen.

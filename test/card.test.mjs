@@ -58,9 +58,20 @@ async function render(overrides, cardConfig = config, language = "de") {
           return [k, b.left + b.width / 2];
         })),
         errorNode: root.querySelector(".node.error")?.textContent.trim() ?? null,
+        defrostNode: !!root.querySelector(".node.defrost"),
+        defrostLabel: [...root.querySelectorAll(".label.defrost span")].map((x) => x.textContent.trim()).join(" ") || null,
         errorLabel: [...root.querySelectorAll(".label.error span")].map((x) => x.textContent.trim()).join(" ") || null,
         captions: root.querySelectorAll(".tile .caption").length,
         hcOff: root.querySelector(".node.hc").classList.contains("off"),
+        air: link("air"),
+        airDots: [...root.querySelectorAll("svg.lines circle")]
+          .filter((c) => c.querySelector("animateMotion").getAttribute("path") === root.querySelector("path.link.air")?.getAttribute("d"))
+          .map((c) => ({ fill: c.getAttribute("fill"), keyPoints: c.querySelector("animateMotion").getAttribute("keyPoints") })),
+        airIcon: root.querySelector(".node.air ha-icon")?.icon ?? null,
+        hpLabel: root.querySelector(".label.hp span")?.textContent.trim() ?? null,
+        copCaption: root.querySelector(".node.cop .sub")?.textContent.trim() ?? null,
+        copValue: root.querySelector(".node.cop .value")?.textContent.trim() ?? null,
+        copLabel: [...root.querySelectorAll(".label.cop span")].map((x) => x.textContent.trim()).join(" "),
         hcLabelTop: top(".label.hc"),
         panLabelTop: top(".label.pan"),
       };
@@ -211,4 +222,67 @@ test("regional German with underscore: German texts, German number format", asyn
   const r = await render(heating, config, "de_AT");
   assert.ok(r.titles.includes("Fußbodenheizung"), String(r.titles));
   assert.equal(r.tileValue, "27,0 °C");
+});
+
+const noError = { "sensor.thermostat_last_error_code": "A11(3221) 20.12.2026 07:32-20.12.2026 07:43" };
+
+const defrost = {
+  ...pumpOn,
+  "sensor.boiler_compressor_activity": "defrost",
+  "sensor.boiler_compressor_power_output": ["0", "kW"],
+  "sensor.boiler_compressor_current_power": "1200",
+  "sensor.boiler_fan_speed": "0",
+};
+
+test("defrost: heat pump stays Heizen, ice-blue dots run back to the outside air", async () => {
+  const r = await render(defrost);
+  assert.equal(r.hpLabel, "Heizen");
+  assert.equal(r.air.active, true);
+  assert.equal(r.airDots.length, 3);
+  for (const dot of r.airDots) assert.deepEqual(dot, { fill: "#7abbe0", keyPoints: "1;0" });
+  assert.equal(r.airIcon, "mdi:fan");
+});
+
+test("defrost: COP gauge shows the daily figure, captioned Abtauen", async () => {
+  const r = await render(defrost);
+  assert.equal(r.copValue, "2,47");
+  assert.equal(r.copCaption, "Abtauen");
+  assert.equal(r.copLabel, "COP Ø Tag 2,47");
+});
+
+test("defrost: the floor circuit keeps flowing", async () => {
+  const r = await render(defrost);
+  assert.equal(r.hc.active, true);
+  assert.equal(r.hcReturn.active, true);
+});
+
+test("heating: green dots run from the outside air to the heat pump, fan icon", async () => {
+  const r = await render({ "sensor.boiler_compressor_activity": "heating" });
+  for (const dot of r.airDots) assert.deepEqual(dot, { fill: "#54a05a", keyPoints: "0;1" });
+  assert.equal(r.airIcon, "mdi:fan");
+  assert.equal(r.copCaption, "jetzt");
+});
+
+test("English: defrost reads Defrost", async () => {
+  const r = await render({ ...defrost, ...noError }, config, "en");
+  assert.equal(r.defrostLabel, "Defrost Outdoor unit");
+  assert.equal(r.copCaption, "Defrost");
+});
+
+test("defrost: circle bottom left in the error's place", async () => {
+  const r = await render({ ...defrost, ...noError });
+  assert.equal(r.defrostNode, true);
+  assert.equal(r.defrostLabel, "Abtauen Außeneinheit");
+  assert.equal(r.errorNode, null);
+});
+
+test("no defrost: no defrost circle", async () => {
+  const r = await render({ "sensor.boiler_compressor_activity": "heating", ...noError });
+  assert.equal(r.defrostNode, false);
+});
+
+test("defrost with an active error: the error takes the place", async () => {
+  const r = await render(defrost);
+  assert.equal(r.defrostNode, false);
+  assert.ok(r.errorNode);
 });
