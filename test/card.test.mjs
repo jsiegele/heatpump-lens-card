@@ -156,13 +156,25 @@ test("show_drain_pan false: no pan node, no pan line", async () => {
 });
 
 test("active error: red circle bottom left with code and start", async () => {
-  const r = await render({ "sensor.boiler_last_error_code": "A11(3221) 20.12.2026 07:32 - now" });
+  const r = await render({
+    "sensor.boiler_last_error_code": "A11(3221) 20.12.2026 07:32 - now",
+    "sensor.thermostat_last_error_code": "A11(3221) 04.12.2026 07:32-04.12.2026 07:43",
+  });
   assert.equal(r.errorNode, "A11");
   assert.equal(r.errorLabel, "Störung seit 20.12. 07:32");
 });
 
+test("two active errors: the first one, with the count below", async () => {
+  const r = await render({
+    "sensor.boiler_last_error_code": "--(5135) 20.12.2026 06:10 - now",
+    "sensor.thermostat_last_error_code": "A11(3221) 20.12.2026 07:32",
+  });
+  assert.equal(r.errorNode, "5135");
+  assert.equal(r.errorLabel, "Störung 2 Störungen");
+});
+
 test("error over: no error circle", async () => {
-  const r = await render({});
+  const r = await render({ "sensor.thermostat_last_error_code": "A11(3221) 04.12.2026 07:32-04.12.2026 07:43" });
   assert.equal(r.errorNode, null);
 });
 

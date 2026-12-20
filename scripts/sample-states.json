@@ -53,5 +53,5 @@
   "binary_sensor.boiler_condensate_reservoir_heating_ea0": "off",
   "switch.boiler_heating_cable": "off",
   "sensor.boiler_last_error_code": "--(5135) 03.09.2026 12:31 - 03.09.2026 12:32",
-  "sensor.thermostat_last_error_code": "A11(3221) 04.12.2026 07:32-04.12.2026 07:43"
+  "sensor.thermostat_last_error_code": "A11(3221) 20.12.2026 07:32"
 }
