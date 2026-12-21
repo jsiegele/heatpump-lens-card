@@ -12,7 +12,8 @@ not affiliated with EnerLens.
 |---|---|
 | ![Light theme](docs/preview-light.png) | ![Dark theme](docs/preview-dark.png) |
 
-Labels are German. Built and tested with a Bosch heat pump read through
+Texts in English and German (the card follows your Home Assistant profile, see
+[Languages](#languages)). Built and tested with a Bosch heat pump read through
 [EMS-ESP](https://emsesp.org); any heat pump whose values are available as Home
 Assistant entities works.
 
