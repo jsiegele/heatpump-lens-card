@@ -8,6 +8,8 @@ export interface HassEntity {
 export interface Hass {
   states: Record<string, HassEntity | undefined>;
   locale?: { language?: string };
+  /** Home Assistant's websocket call; used to read today's energy from the statistics. */
+  callWS?: <T>(message: Record<string, unknown>) => Promise<T>;
 }
 
 export interface Entities {
@@ -35,6 +37,10 @@ export interface Entities {
   heating_cable?: string;
   /** EMS-ESP "last error code" sensors (heat pump, thermostat): one or a list. */
   error?: string | string[];
+  /** Energy counter of the defrosts (kWh, total_increasing); the card shows today's part. */
+  defrost_energy?: string;
+  /** Heat supplied for heating (kWh counter); gives the defrost share in percent. */
+  heat_energy?: string;
 }
 
 export interface CardConfig {
@@ -196,4 +202,10 @@ export function buildModel(hass: Hass, e: Entities): Model {
     heatingCable: isOn(hass, e.heating_cable),
     errors: activeErrors(hass, e.error),
   };
+}
+
+/** Defrost energy as a share of the heat supplied, both counted since midnight. */
+export function defrostShare(defrost: number | undefined, heat: number | undefined): number | undefined {
+  if (defrost === undefined || heat === undefined || heat <= 0) return undefined;
+  return defrost / heat;
 }

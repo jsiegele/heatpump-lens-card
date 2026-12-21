@@ -35,17 +35,21 @@ Assistant entities works.
   The circuit counts as running only while the circuit pump runs **and** the heat pump
   heats, cools or defrosts (EMS-ESP keeps the pump on while the heat pump is off or charges hot
   water). Otherwise one straight grey line is drawn, without flow and return.
-- **Kondenswanne** (condensate drain pan, bottom right): pan temperature and whether
-  the pan heater or the heating cable runs. While one of them heats, the line from the
-  heat pump carries a flow and the contour turns orange.
+- **Abtauen · Wanne** (outdoor unit, bottom right): one circle in two halves.
+  - Left half, **defrost**: the energy used for defrosting today, in kWh. Below the
+    circle its share of today's heat for heating, e.g. "Abtauen heute 2,0 %".
+  - Right half, **condensate drain pan**: pan temperature.
+  - The half that is running right now is in colour, the other one grey: the defrost
+    half while the heat pump defrosts (activity `defrost`), the pan half while the pan
+    heater or the heating cable runs. Both can run at the same time; the pan usually
+    heats during and after a defrost so the melt water drains.
+  - The hair line from the heat pump carries a dot while either half runs.
+  - While defrosting, the dots on the outside-air line run back from the heat pump to
+    the outdoor unit, the COP gauge shows the daily figure instead of a meaningless 0,
+    and the floor circuit keeps flowing, since the heat for thawing comes from the floor.
 - **Störung** (error, bottom left): appears only while an error is active, with the
   error code and since when. Takes the EMS-ESP *last error code* sensors of the heat pump
   and the thermostat; an error counts as active while it has no end time yet.
-- **Abtauen** (defrost, same place): while the heat pump defrosts (activity `defrost`),
-  an ice-blue circle bottom left. The dots on the outside-air line then run back from
-  the heat pump to the outdoor unit, the COP gauge shows the daily figure instead of a
-  meaningless 0, and the floor circuit keeps flowing, since the heat for thawing comes
-  from the floor. An active error takes precedence over the defrost circle.
 - Dots only travel on lines that are active. Tap a node to open its history.
 
 ## Installation
@@ -77,7 +81,7 @@ dhw_min: 35          # hot-water fill level range, °C
 dhw_max: 70
 circuit_style: lines # underfloor heating: lines (two straight lines) or loop
 circuit_labels: false # true adds the captions Vorlauf / Rücklauf to the temperatures
-show_drain_pan: true # false hides the condensate pan
+show_drain_pan: true # false hides the pan half of the outdoor circle
 entities:
   power: sensor.boiler_compressor_current_power          # W or kW
   heat_output: sensor.boiler_compressor_power_output     # W or kW; without it the
@@ -103,7 +107,20 @@ entities:
   error:                                                 # one entity or a list
     - sensor.boiler_last_error_code
     - sensor.thermostat_last_error_code
+  defrost_energy: sensor.boiler_energy_defrost           # kWh counter, see below
+  heat_energy: sensor.boiler_energy_heating              # kWh counter, for the share
 ```
+
+### Defrost energy
+
+`defrost_energy` is an energy counter of the defrosts in kWh. EMS-ESP 3.10 or later
+creates it as `sensor.boiler_energy_defrost` (`nrgdefrost`) on heat pumps that report it.
+The card shows how much it grew since midnight; it reads that from the Home Assistant
+statistics, so no extra helper is needed. The counter needs a `state_class` (`total` or
+`total_increasing`), and the first figure appears once Home Assistant has recorded the
+counter for a while. With `heat_energy` (the heat supplied for heating, also a kWh
+counter) the card adds the share in percent. Without `defrost_energy` the defrost half
+shows only the icon, lit while defrosting.
 
 The heat output reported by the heat pump is its own estimate, not a heat meter. The
 environment heat and the momentary COP are therefore indicative; compare them with
@@ -137,9 +154,12 @@ Wärmepumpen-Flusskarte für Home Assistant im Look der EnerLens-Card. Strom (li
 Außenluft (oben) fließen in die Wärmepumpe, die Wärme geht in den Warmwasserspeicher
 und den Heizkreis der Fußbodenheizung (Vorlauf rechts nach unten, Rücklauf links nach oben;
 nur bei laufender Pumpe und Heiz-/Kühlbetrieb). Der COP-Tacho
-zeigt den aktuellen COP, darüber den Tageswert. Beim Abtauen erscheint links unten
-(am Platz der Störungsanzeige) ein eisblauer Kreis „Abtauen“, und die Punkte laufen von
-der Wärmepumpe zurück zur Außeneinheit. Installation über
+zeigt den aktuellen COP, darüber den Tageswert. Rechts unten zeigt ein geteilter Kreis
+die Außeneinheit: links die Energie fürs Abtauen heute (mit `defrost_energy`, z. B.
+`sensor.boiler_energy_defrost` ab EMS-ESP 3.10, und dem Anteil an der Heizwärme mit
+`heat_energy`), rechts die Temperatur der Kondenswanne. Was gerade läuft, ist farbig,
+der Rest grau; beides kann gleichzeitig laufen. Beim Abtauen laufen die Punkte von der
+Wärmepumpe zurück zur Außeneinheit. Störungen erscheinen links unten. Installation über
 Einstellungen → Marketplace → *Add from link*, Konfiguration siehe oben. Die Karte
 übernimmt die Sprache aus deinem HA-Profil; mit `language: de` bzw. `language: en` lässt
 sie sich fest einstellen.

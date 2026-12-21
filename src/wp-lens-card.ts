@@ -1,5 +1,6 @@
 import { LitElement, type TemplateResult, html, nothing, svg } from "lit";
-import { type CardConfig, type Hass, type Mode, type Model, buildModel } from "./model";
+import { type CardConfig, type Hass, type Mode, type Model, buildModel, defrostShare } from "./model";
+import { changeToday } from "./stats";
 import { copColor, copGauge } from "./gauge";
 import { type Strings, stringsFor } from "./i18n";
 import { styles } from "./styles";
@@ -32,7 +33,7 @@ const MODE_COLOR: Record<HeatPumpMode, string> = {
   idle: "#9e9e9e",
 };
 
-type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "pan" | "error" | "defrost";
+type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "outdoor" | "error";
 
 const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   air: { x: 210, y: 80, r: 34 },
@@ -43,18 +44,17 @@ const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   aux: { x: 359, y: 72, r: 26 },
   dhw: { x: 359, y: 215, r: 40 },
   hc: { x: 210, y: 390, r: 42 },
-  /** Condensate pan: column of the hot water; low enough that its label lines up
+  /** Outdoor unit, column of the hot water, row and size of the underfloor heating:
+   *  left half defrost, right half condensate pan. */
+  outdoor: { x: 359, y: 390, r: 42 },
+  /** Active error, bottom left, in the column of the grid node; its label lines up
    *  with the underfloor heating's (same bottom edge). */
-  pan: { x: 359, y: 398, r: 34 },
-  /** Active error, bottom left: mirrors the pan in the column of the grid node. */
   error: { x: 61, y: 398, r: 34 },
-  /** Defrost shares the error's place; an active error takes precedence. */
-  defrost: { x: 61, y: 398, r: 34 },
 };
 
 /** Every line runs from where the heat or power comes from to where it goes.
  *  The heating rod feeds the hot-water tank directly, not the heat pump. */
-const LINK_KEYS = ["supply", "air", "aux", "dhw", "hc", "hcReturn", "pan"] as const;
+const LINK_KEYS = ["supply", "air", "aux", "dhw", "hc", "hcReturn", "outdoor"] as const;
 type LinkKey = (typeof LINK_KEYS)[number];
 type CircuitKey = "hc" | "hcReturn";
 
@@ -63,8 +63,8 @@ const PATHS: Record<Exclude<LinkKey, CircuitKey>, string> = {
   supply: "M61 215 L210 215",
   aux: "M359 72 L359 215",
   dhw: "M210 215 L359 215",
-  /** Electric frost protection of the condensate pan, fed by the heat pump. */
-  pan: "M210 215 L359 398",
+  /** To the outdoor unit: defrost heat or the pan's electric frost protection. */
+  outdoor: "M210 215 L359 390",
 };
 
 /** Underfloor heating, flow on the right and return on the left, either as two
@@ -88,6 +88,10 @@ const HC_IDLE_PATH = "M210 215 L210 390";
 
 const DOTS_PER_LINK = 3;
 
+/** Today's energy comes from the statistics: read again after this long, or
+ *  sooner when the counter changes. */
+const STATS_REFRESH_MS = 10 * 60 * 1000;
+
 
 /** Base line width; the two feeds share BASE + SPREAD by their part of the heat. */
 const LINE_W = 3;
@@ -102,10 +106,21 @@ const TILE_W_LABELLED = 72;
 
 class WpLensCard extends LitElement {
   static styles = styles;
-  static properties = { hass: { attribute: false }, config: { state: true } };
+  static properties = {
+    hass: { attribute: false },
+    config: { state: true },
+    defrostToday: { state: true },
+    heatToday: { state: true },
+  };
 
   hass?: Hass;
   config?: CardConfig;
+  /** kWh since midnight, read from the statistics. */
+  defrostToday?: number;
+  heatToday?: number;
+  private statsKey?: string;
+  private lastModel?: Model;
+  private statsAt = 0;
 
   setConfig(config: CardConfig): void {
     if (!config?.entities?.power) throw new Error("entities.power is required");
@@ -120,9 +135,31 @@ class WpLensCard extends LitElement {
     return { columns: 12, min_columns: 6, rows: "auto" };
   }
 
+  updated(): void {
+    const e = this.config?.entities;
+    if (!this.hass || !e?.defrost_energy) return;
+    // Refetch when the counter moved or the last reading is old.
+    const key = this.hass.states[e.defrost_energy]?.state;
+    if (key === this.statsKey && Date.now() - this.statsAt < STATS_REFRESH_MS) return;
+    this.statsKey = key;
+    this.statsAt = Date.now();
+    void this.readToday(this.hass, e.defrost_energy, e.heat_energy);
+  }
+
+  private async readToday(hass: Hass, defrost: string, heat?: string): Promise<void> {
+    try {
+      this.defrostToday = await changeToday(hass, defrost);
+      this.heatToday = heat ? await changeToday(hass, heat) : undefined;
+    } catch {
+      // No statistics (yet): the circle shows "–" and the next refresh tries again.
+      this.defrostToday = undefined;
+    }
+  }
+
   render() {
     if (!this.hass || !this.config) return nothing;
     const m = buildModel(this.hass, this.config.entities);
+    this.lastModel = m;
     const active = this.activeLinks(m);
     const dur = dotDuration(m.compressorSpeed, this.config.flow_speed ?? 1);
     const widths = feedWidths(m);
@@ -133,11 +170,11 @@ class WpLensCard extends LitElement {
           : nothing}
         <div class="stage" style="aspect-ratio:${VIEW_W}/${VIEW_H}">
           <svg class="lines" viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="xMidYMid meet">
-            ${visibleLinks(m, this.showPan()).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W, m.mode === "defrost" && k === "air"))}
+            ${visibleLinks(m, this.showOutdoor(m)).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W, m.mode === "defrost" && k === "air"))}
           </svg>
           ${this.renderSupply(m)} ${this.renderAir(m)} ${this.renderHeatPump(m)} ${this.renderCop(m)}
           ${this.renderDhw(m)} ${this.renderCircuit(m)} ${this.renderAux(m)}
-          ${this.renderPan(m)} ${m.errors.length ? this.renderError(m) : this.renderDefrost(m)}
+          ${this.renderOutdoor(m)} ${this.renderError(m)}
         </div>
       </ha-card>
     `;
@@ -151,7 +188,7 @@ class WpLensCard extends LitElement {
       dhw: m.dhwCharging,
       hc: m.hcActive,
       hcReturn: m.hcActive,
-      pan: m.drainPanHeater || m.heatingCable,
+      outdoor: m.mode === "defrost" || m.drainPanHeater || m.heatingCable,
     };
   }
 
@@ -161,13 +198,14 @@ class WpLensCard extends LitElement {
    */
   /** `backwards`: dots run from the heat pump out to the outside air (defrost). */
   private renderLink(key: LinkKey, active: boolean, dur: number, width: number, backwards = false) {
-    const color = backwards ? COLOR.defrost : key === "pan" ? COLOR.panHeat : COLOR[key];
+    const hair = key === "outdoor";
+    const color = backwards ? COLOR.defrost : hair ? this.outdoorColor() : COLOR[key];
     if (!active) {
       const d = key === "hc" ? HC_IDLE_PATH : this.path(key);
       return svg`<path class="link idle ${key}" style="stroke-width:${width}" d=${d}></path>`;
     }
-    const r = key === "pan" ? PAN_DOT_R : Math.max(4.5, width / 2 + 1.5);
-    const count = key === "pan" ? 1 : DOTS_PER_LINK;
+    const r = hair ? PAN_DOT_R : Math.max(4.5, width / 2 + 1.5);
+    const count = hair ? 1 : DOTS_PER_LINK;
     const dots = Array.from({ length: count }, (_, i) => {
       const begin = `-${((dur / count) * i).toFixed(2)}s`;
       return svg`<circle r=${r} fill=${color}>
@@ -180,6 +218,16 @@ class WpLensCard extends LitElement {
 
   private showPan(): boolean {
     return !!this.config?.entities.drain_pan_temp && this.config.show_drain_pan !== false;
+  }
+
+  /** The outdoor circle shows with a pan, with defrost_energy or while defrosting. */
+  private showOutdoor(m: Model): boolean {
+    return this.showPan() || !!this.config?.entities.defrost_energy || m.mode === "defrost";
+  }
+
+  /** Line colour to the outdoor unit: defrost before the pan heating. */
+  private outdoorColor(): string {
+    return this.lastModel?.mode === "defrost" ? COLOR.defrost : COLOR.panHeat;
   }
 
   private circuit() {
@@ -311,36 +359,54 @@ class WpLensCard extends LitElement {
     `;
   }
 
-  private renderPan(m: Model) {
+  /**
+   * One circle for the outdoor unit: left half defrost (today's energy), right
+   * half condensate pan (temperature). The half that is active right now is in
+   * colour, the other one grey. Units go in the last line, under the figure.
+   */
+  private renderOutdoor(m: Model) {
+    if (!this.showOutdoor(m)) return nothing;
     const e = this.config?.entities;
-    if (!e?.drain_pan_temp || !this.showPan()) return nothing;
-    const heating = m.drainPanHeater || m.heatingCable;
-    const state =
-      m.drainPanHeater && m.heatingCable
-        ? this.t().panAndCable
-        : m.drainPanHeater
-          ? this.t().panHeater
-          : m.heatingCable
-            ? this.t().cable
-            : this.t().panOff;
+    const t = this.t();
+    const defrosting = m.mode === "defrost";
+    const panHeating = m.drainPanHeater || m.heatingCable;
+    const panColor = panHeating ? COLOR.panHeat : COLOR.pan;
+    const share = defrostShare(this.defrostToday, this.heatToday);
+    const second = defrosting
+      ? panHeating ? t.defrostAndPan : t.defrostRunning
+      : panHeating
+        ? this.panState(m)
+        : t.defrostToday(share !== undefined ? this.fmt(share * 100, 1, "%") : undefined);
+    const half = (side: "defrost" | "pan", active: boolean, color: string, entity: string | undefined, body: TemplateResult) =>
+      html`<div class="half ${side} ${active ? "active" : ""}" style="--wl-color:${color}"
+        @click=${(ev: Event) => { ev.stopPropagation(); this.moreInfo(entity); }}>${body}</div>`;
     return html`
-      ${this.node("pan", heating ? COLOR.panHeat : COLOR.pan, false, e.drain_pan_temp, html`
-        ${icon("mdi:water-thermometer")}
-        <div class="value">${this.fmt(m.drainPanTemp, 1, "°C")}</div>
+      ${this.node("outdoor", COLOR.defrost, false, undefined, html`
+        ${halfRing(defrosting, panHeating, panColor)}
+        <div class="halves">
+          ${half("defrost", defrosting, COLOR.defrost, defrosting ? e?.activity : e?.defrost_energy, html`
+            ${icon("mdi:snowflake-melt")}
+            ${e?.defrost_energy ? html`<div class="value">${this.fmt(this.defrostToday, 2, "")}</div><div class="sub">kWh</div>` : nothing}
+          `)}
+          ${half("pan", panHeating, panColor, e?.drain_pan_temp, this.showPan() ? html`
+            ${icon("mdi:water-thermometer")}
+            <div class="value">${this.fmt(m.drainPanTemp, 1, "")}</div><div class="sub">°C</div>
+          ` : html``)}
+        </div>
       `)}
-      ${label("pan", "below", this.t().pan, state)}
+      ${label("outdoor", "below", this.showPan() ? t.outdoor : t.modes.defrost, second)}
     `;
+  }
+
+  private panState(m: Model): string {
+    const t = this.t();
+    if (m.drainPanHeater && m.heatingCable) return t.panAndCable;
+    if (m.drainPanHeater) return t.panHeater;
+    if (m.heatingCable) return t.cable;
+    return t.panOff;
   }
 
   /** Shown only while an error is active; the first one, with a count if there are more. */
-  private renderDefrost(m: Model) {
-    if (m.mode !== "defrost") return nothing;
-    return html`
-      ${this.node("defrost", COLOR.defrost, false, this.config?.entities.activity, icon("mdi:snowflake-melt"))}
-      ${label("defrost", "below", this.t().modes.defrost, this.t().defrostSub)}
-    `;
-  }
-
   private renderError(m: Model) {
     const [first] = m.errors;
     if (!first) return nothing;
@@ -438,6 +504,20 @@ function shareRing(m: Model) {
   return svg`${arc(0, red, COLOR.supply)}${arc(red, length - red, COLOR.air)}`;
 }
 
+/** Contour of the outdoor circle as two half arcs, grey unless that half is active;
+ *  an active half also gets a light fill. */
+function halfRing(defrosting: boolean, panHeating: boolean, panColor: string) {
+  const left = "M50 1 A49 49 0 0 0 50 99";
+  const right = "M50 1 A49 49 0 0 1 50 99";
+  const part = (d: string, active: boolean, color: string) => svg`
+    ${active ? svg`<path class="half-fill" d="${d} Z" style="fill:${color}"></path>` : nothing}
+    <path class="half-arc ${active ? "active" : ""}" d=${d} style=${active ? `stroke:${color}` : ""}></path>`;
+  return html`<svg class="ring" viewBox="0 0 100 100">
+    ${part(left, defrosting, COLOR.defrost)}${part(right, panHeating, panColor)}
+    <line class="half-divider" x1="50" y1="1" x2="50" y2="99"></line>
+  </svg>`;
+}
+
 function heatPumpRings(m: Model, color: string) {
   const speed = m.compressorOn ? (m.compressorSpeed ?? 0) / 100 : 0;
   return html`<svg class="ring" viewBox="0 0 100 100">${ring(speed, color)}${shareRing(m)}</svg>`;
@@ -445,8 +525,8 @@ function heatPumpRings(m: Model, color: string) {
 
 /** With the circuit off there is no flow and return, only one grey line to the
  *  underfloor heating. The pan line exists only with a configured pan. */
-function visibleLinks(m: Model, hasPan: boolean): LinkKey[] {
-  return LINK_KEYS.filter((k) => (k !== "hcReturn" || m.hcActive) && (k !== "pan" || hasPan));
+function visibleLinks(m: Model, hasOutdoor: boolean): LinkKey[] {
+  return LINK_KEYS.filter((k) => (k !== "hcReturn" || m.hcActive) && (k !== "outdoor" || hasOutdoor));
 }
 
 /** Line widths of the two feeds in the ratio grid power : environment heat.
@@ -455,9 +535,9 @@ function feedWidths(m: Model): Partial<Record<LinkKey, number>> {
   const power = m.power ?? 0;
   const environment = m.environment ?? 0;
   const total = power + environment;
-  if (!m.compressorOn || total <= 0) return { pan: PAN_LINE_W };
+  if (!m.compressorOn || total <= 0) return { outdoor: PAN_LINE_W };
   return {
-    pan: PAN_LINE_W,
+    outdoor: PAN_LINE_W,
     supply: LINE_W + (FEED_SPREAD * power) / total,
     air: LINE_W + (FEED_SPREAD * environment) / total,
   };

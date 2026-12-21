@@ -30,7 +30,9 @@
       "error": [
         "sensor.boiler_last_error_code",
         "sensor.thermostat_last_error_code"
-      ]
+      ],
+      "defrost_energy": "sensor.boiler_energy_defrost",
+      "heat_energy": "sensor.boiler_energy_heating"
     }
   },
   "binary_sensor.boiler_hp_compressor": "on",
@@ -57,5 +59,11 @@
   "binary_sensor.boiler_condensate_reservoir_heating_ea0": "off",
   "switch.boiler_heating_cable": "off",
   "sensor.boiler_last_error_code": "--(5135) 03.09.2026 12:31 - 03.09.2026 12:32",
-  "sensor.thermostat_last_error_code": "A11(3221) 20.12.2026 07:32"
+  "sensor.thermostat_last_error_code": "A11(3221) 20.12.2026 07:32",
+  "sensor.boiler_energy_defrost": "393.58",
+  "sensor.boiler_energy_heating": "8632.08",
+  "_stats": {
+    "sensor.boiler_energy_defrost": 0.42,
+    "sensor.boiler_energy_heating": 21.0
+  }
 }

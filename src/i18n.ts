@@ -31,6 +31,12 @@ export interface Strings {
   panOff: string;
   /** Second line under the defrost circle. */
   defrostSub: string;
+  /** Second line under the outdoor circle: share of today's heat used to defrost. */
+  defrostToday: (share?: string) => string;
+  defrostRunning: string;
+  defrostAndPan: string;
+  /** Title of the outdoor circle (defrost + drain pan). */
+  outdoor: string;
   fault: string;
   faults: (count: number) => string;
   /** date as "dd.mm.", time as "hh:mm" (EMS-ESP gives day before month). */
@@ -65,6 +71,10 @@ const en: Strings = {
   cable: "Heating cable on",
   panOff: "Heating off",
   defrostSub: "Outdoor unit",
+  defrostToday: (share) => (share ? `Defrost today ${share}` : "Defrost today"),
+  defrostRunning: "Defrosting",
+  defrostAndPan: "Defrost + pan on",
+  outdoor: "Defrost · Pan",
   fault: "Fault",
   faults: (count) => `${count} faults`,
   since: (date, time) => `since ${date} ${time}`,
@@ -98,6 +108,10 @@ const de: Strings = {
   cable: "Heizkabel an",
   panOff: "Heizung aus",
   defrostSub: "Außeneinheit",
+  defrostToday: (share) => (share ? `Abtauen heute ${share}` : "Abtauen heute"),
+  defrostRunning: "Abtauen läuft",
+  defrostAndPan: "Abtauen + Wanne an",
+  outdoor: "Abtauen · Wanne",
   fault: "Störung",
   faults: (count) => `${count} Störungen`,
   since: (date, time) => `seit ${date} ${time}`,

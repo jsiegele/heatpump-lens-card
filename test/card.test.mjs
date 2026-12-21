@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const card = readFileSync(new URL("../dist/wp-lens-card.js", import.meta.url), "utf8");
 const sample = JSON.parse(readFileSync(new URL("../scripts/sample-states.json", import.meta.url), "utf8"));
-const { _config: config, _titles, ...sampleStates } = sample;
+const { _config: config, _titles, _stats: sampleStats, ...sampleStates } = sample;
 
 let browser;
 before(async () => {
@@ -16,7 +16,7 @@ before(async () => {
 after(() => browser?.close());
 
 /** Renders the card with the sample states, changed by `overrides`, and reads the result. */
-async function render(overrides, cardConfig = config, language = "de") {
+async function render(overrides, cardConfig = config, language = "de", stats = sampleStats) {
   const states = Object.fromEntries(
     Object.entries({ ...sampleStates, ...overrides }).map(([id, v]) => [
       id,
@@ -28,12 +28,17 @@ async function render(overrides, cardConfig = config, language = "de") {
   await page.addScriptTag({ content: 'customElements.define("ha-icon", class extends HTMLElement {});' });
   await page.addScriptTag({ type: "module", content: card });
   const result = await page.evaluate(
-    async ([cardConfig, states, language]) => {
+    async ([cardConfig, states, language, stats]) => {
       await customElements.whenDefined("wp-lens-card");
       const el = document.createElement("wp-lens-card");
       el.setConfig(cardConfig);
-      el.hass = { states, locale: { language } };
+      // Answers the statistics query like Home Assistant: the change since midnight.
+      const callWS = async (msg) => ({ change: stats?.[msg.statistic_id] ?? null });
+      el.hass = { states, locale: { language }, callWS };
       document.getElementById("host").appendChild(el);
+      await el.updateComplete;
+      // The statistics arrive after the first render.
+      await new Promise((resolve) => setTimeout(resolve, 50));
       await el.updateComplete;
       const root = el.shadowRoot;
       const link = (key) => {
@@ -46,11 +51,15 @@ async function render(overrides, cardConfig = config, language = "de") {
       return {
         hc: link("hc"),
         hcReturn: link("hcReturn"),
-        pan: link("pan"),
-        panDots: dots("pan"),
+        outdoorLink: link("outdoor"),
+        outdoorDots: dots("outdoor"),
         hcDots: dots("hc"),
         tiles: [...root.querySelectorAll(".tile")].map((t) => t.textContent.trim().replace(/\s+/g, " ")),
-        panNode: !!root.querySelector(".node.pan"),
+        outdoorNode: !!root.querySelector(".node.outdoor"),
+        activeHalves: [...root.querySelectorAll(".half.active")].map((h) => (h.classList.contains("defrost") ? "defrost" : "pan")),
+        defrostValue: root.querySelector(".half.defrost .value")?.textContent.trim() ?? null,
+        panValue: root.querySelector(".half.pan .value")?.textContent.trim() ?? null,
+        outdoorLabel: [...root.querySelectorAll(".label.outdoor span")].map((x) => x.textContent.trim()).join(" ") || null,
         titles: [...root.querySelectorAll(".label > span:first-child")].map((x) => x.textContent.trim()),
         tileValue: root.querySelector(".tile .value")?.textContent.trim() ?? null,
         centres: Object.fromEntries(["stage", "node.supply", "node.hp", "node.dhw"].map((k) => {
@@ -58,8 +67,6 @@ async function render(overrides, cardConfig = config, language = "de") {
           return [k, b.left + b.width / 2];
         })),
         errorNode: root.querySelector(".node.error")?.textContent.trim() ?? null,
-        defrostNode: !!root.querySelector(".node.defrost"),
-        defrostLabel: [...root.querySelectorAll(".label.defrost span")].map((x) => x.textContent.trim()).join(" ") || null,
         errorLabel: [...root.querySelectorAll(".label.error span")].map((x) => x.textContent.trim()).join(" ") || null,
         captions: root.querySelectorAll(".tile .caption").length,
         hcOff: root.querySelector(".node.hc").classList.contains("off"),
@@ -75,10 +82,10 @@ async function render(overrides, cardConfig = config, language = "de") {
         copValue: root.querySelector(".node.cop .value")?.textContent.trim() ?? null,
         copLabel: [...root.querySelectorAll(".label.cop span")].map((x) => x.textContent.trim()).join(" "),
         hcLabelTop: top(".label.hc"),
-        panLabelTop: top(".label.pan"),
+        outdoorLabelTop: top(".label.outdoor"),
       };
     },
-    [cardConfig, states, language],
+    [cardConfig, states, language, stats],
   );
   await page.close();
   return result;
@@ -113,33 +120,40 @@ for (const [name, overrides] of [
   });
 }
 
-test("pan heater on: the pan line carries a flow on a hair line", async () => {
-  const r = await render({ "binary_sensor.boiler_condensate_reservoir_heating_ea0": "on" });
-  assert.equal(r.pan.active, true);
-  assert.equal(r.pan.width, "1px");
-  assert.equal(r.panDots, 1, "one dot only");
+test("pan heater on: pan half in colour, one dot on the hair line", async () => {
+  const r = await render({ "binary_sensor.boiler_condensate_reservoir_heating_ea0": "on", ...noError });
+  assert.deepEqual(r.activeHalves, ["pan"]);
+  assert.equal(r.outdoorLink.active, true);
+  assert.equal(r.outdoorLink.width, "1px");
+  assert.equal(r.outdoorDots, 1, "one dot only");
+  assert.equal(r.outdoorLabel, "Abtauen · Wanne Wannenheizung an");
 });
 
-test("heating cable on: the pan line carries a flow", async () => {
+test("heating cable on: the pan half is active", async () => {
   const r = await render({ "switch.boiler_heating_cable": "on" });
-  assert.equal(r.pan.active, true);
+  assert.deepEqual(r.activeHalves, ["pan"]);
+  assert.equal(r.outdoorLink.active, true);
 });
 
-test("pan heating off: grey hair line", async () => {
+test("nothing running: both halves grey, grey hair line, both values", async () => {
+  const r = await render({ ...noError });
+  assert.deepEqual(r.activeHalves, []);
+  assert.deepEqual(r.outdoorLink, { active: false, d: "M210 215 L359 390", width: "1px" });
+  assert.equal(r.defrostValue, "0,42");
+  assert.equal(r.panValue, "0,8");
+  assert.equal(r.outdoorLabel, "Abtauen · Wanne Abtauen heute 2,0 %");
+});
+
+test("no pan and no defrost_energy: no outdoor circle, no line", async () => {
+  const { drain_pan_temp, defrost_energy, heat_energy, ...entities } = config.entities;
+  const r = await render({ "sensor.boiler_compressor_activity": "heating" }, { ...config, entities });
+  assert.equal(r.outdoorNode, false);
+  assert.equal(r.outdoorLink, null);
+});
+
+test("underfloor heating and outdoor labels sit at the same height", async () => {
   const r = await render({});
-  assert.equal(r.pan.active, false);
-  assert.equal(r.pan.width, "1px");
-});
-
-test("no pan configured: no pan line", async () => {
-  const { drain_pan_temp, ...entities } = config.entities;
-  const r = await render({}, { ...config, entities });
-  assert.equal(r.pan, null);
-});
-
-test("underfloor heating and pan labels sit at the same height", async () => {
-  const r = await render({});
-  assert.ok(Math.abs(r.hcLabelTop - r.panLabelTop) < 0.5, `${r.hcLabelTop} vs ${r.panLabelTop}`);
+  assert.ok(Math.abs(r.hcLabelTop - r.outdoorLabelTop) < 0.5, `${r.hcLabelTop} vs ${r.outdoorLabelTop}`);
 });
 
 const heating = { ...pumpOn, "sensor.boiler_compressor_activity": "heating" };
@@ -164,10 +178,12 @@ test("circuit_labels: captions Vorlauf and Rücklauf", async () => {
   assert.ok(r.tiles[1].startsWith("Rücklauf"), r.tiles[1]);
 });
 
-test("show_drain_pan false: no pan node, no pan line", async () => {
-  const r = await render({}, { ...config, show_drain_pan: false });
-  assert.equal(r.panNode, false);
-  assert.equal(r.pan, null);
+test("show_drain_pan false: the circle keeps only the defrost half", async () => {
+  const r = await render({ ...noError }, { ...config, show_drain_pan: false });
+  assert.equal(r.outdoorNode, true);
+  assert.equal(r.panValue, null);
+  assert.equal(r.defrostValue, "0,42");
+  assert.equal(r.outdoorLabel, "Abtauen Abtauen heute 2,0 %");
 });
 
 test("active error: red circle bottom left with code and start", async () => {
@@ -203,7 +219,7 @@ test("grid is centred: middle column in the card's middle, outer columns equally
 
 test("English HA profile: English texts and number format", async () => {
   const r = await render(heating, { ...config, circuit_labels: true }, "en");
-  for (const text of ["Power", "Outside air", "Hot water", "Floor heating", "Drain pan", "Fault", "Heating"]) {
+  for (const text of ["Power", "Outside air", "Hot water", "Floor heating", "Defrost · Pan", "Fault", "Heating"]) {
     assert.ok(r.titles.includes(text), `${text} missing in ${r.titles}`);
   }
   assert.ok(r.tiles[0].startsWith("Flow"), r.tiles[0]);
@@ -265,28 +281,48 @@ test("heating: green dots run from the outside air to the heat pump, fan icon", 
   assert.equal(r.copCaption, "jetzt");
 });
 
+test("defrosting: defrost half in colour, ice-blue dot to the outdoor unit", async () => {
+  const r = await render({ ...defrost, ...noError });
+  assert.deepEqual(r.activeHalves, ["defrost"]);
+  assert.equal(r.outdoorLink.active, true);
+  assert.equal(r.outdoorDots, 1);
+  assert.equal(r.defrostValue, "0,42");
+  assert.equal(r.outdoorLabel, "Abtauen · Wanne Abtauen läuft");
+});
+
+test("defrosting with the pan heater on: both halves in colour", async () => {
+  const r = await render({ ...defrost, ...noError, "binary_sensor.boiler_condensate_reservoir_heating_ea0": "on" });
+  assert.deepEqual(r.activeHalves, ["defrost", "pan"]);
+  assert.equal(r.outdoorLabel, "Abtauen · Wanne Abtauen + Wanne an");
+});
+
 test("English: defrost reads Defrost", async () => {
   const r = await render({ ...defrost, ...noError }, config, "en");
-  assert.equal(r.defrostLabel, "Defrost Outdoor unit");
+  assert.equal(r.outdoorLabel, "Defrost · Pan Defrosting");
   assert.equal(r.copCaption, "Defrost");
 });
 
-test("defrost: circle bottom left in the error's place", async () => {
-  const r = await render({ ...defrost, ...noError });
-  assert.equal(r.defrostNode, true);
-  assert.equal(r.defrostLabel, "Abtauen Außeneinheit");
-  assert.equal(r.errorNode, null);
+test("defrost_energy without heat_energy: no share", async () => {
+  const { heat_energy, ...entities } = config.entities;
+  const r = await render({ "sensor.boiler_compressor_activity": "heating", ...noError }, { ...config, entities });
+  assert.equal(r.outdoorLabel, "Abtauen · Wanne Abtauen heute");
 });
 
-test("no defrost: no defrost circle", async () => {
-  const r = await render({ "sensor.boiler_compressor_activity": "heating", ...noError });
-  assert.equal(r.defrostNode, false);
+test("no statistics yet: the defrost half shows a dash", async () => {
+  const r = await render({ "sensor.boiler_compressor_activity": "heating", ...noError }, config, "de", {});
+  assert.equal(r.defrostValue, "–");
 });
 
-test("defrost with an active error: the error takes the place", async () => {
+test("English: today's defrost energy and share", async () => {
+  const r = await render({ "sensor.boiler_compressor_activity": "heating", ...noError }, config, "en");
+  assert.equal(r.defrostValue, "0.42");
+  assert.equal(r.outdoorLabel, "Defrost · Pan Defrost today 2.0 %");
+});
+
+test("active error bottom left, outdoor circle stays", async () => {
   const r = await render(defrost);
-  assert.equal(r.defrostNode, false);
   assert.ok(r.errorNode);
+  assert.equal(r.outdoorNode, true);
 });
 
 test("compressor off, standby draw: thin grid line with travelling dots", async () => {

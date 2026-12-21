@@ -69,13 +69,11 @@ export const styles = css`
     cursor: pointer;
   }
 
-  .node.error,
-  .node.defrost {
+  .node.error {
     background: color-mix(in srgb, var(--wl-color) 22%, var(--ha-card-background, #fff));
   }
 
-  .node.error .icon,
-  .node.defrost .icon {
+  .node.error .icon {
     color: var(--wl-color);
   }
 
@@ -83,9 +81,50 @@ export const styles = css`
     border-color: var(--wl-line);
   }
 
-  /* The compressor ring stands in for the heat pump's contour. */
-  .node.hp {
+  /* The compressor ring stands in for the heat pump's contour, the half arcs
+     for the outdoor unit's. */
+  .node.hp,
+  .node.outdoor {
     border-color: transparent;
+  }
+
+  .halves {
+    position: absolute !important;
+    inset: 0;
+    display: flex;
+  }
+
+  .half {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+  }
+
+  .half .icon {
+    width: 52%;
+  }
+
+  .half:not(.active) .icon {
+    color: var(--secondary-text-color);
+    opacity: 0.6;
+  }
+
+  .half-arc {
+    fill: none;
+    stroke: var(--wl-line);
+    stroke-width: 2.2;
+  }
+
+  .half-fill {
+    opacity: 0.18;
+  }
+
+  .half-divider {
+    stroke: var(--wl-line);
+    stroke-width: 1;
   }
 
   .node > * {

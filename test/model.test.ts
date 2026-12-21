@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Entities, type Hass, buildModel, parseActiveError } from "../src/model.ts";
+import { type Entities, type Hass, buildModel, defrostShare, parseActiveError } from "../src/model.ts";
 
 const entities: Entities = {
   power: "sensor.power",
@@ -103,4 +103,14 @@ test("model lists only the active errors, in config order", () => {
   };
   const m = buildModel(hass, { power: "sensor.power", error: ["sensor.hp_error", "sensor.rc_error"] });
   assert.deepEqual(m.errors, [{ entity: "sensor.rc_error", code: "A11", since: "20.12.2026 07:32" }]);
+});
+
+test("defrost share: defrost energy over the heat supplied today", () => {
+  assert.equal(defrostShare(0.42, 21), 0.02);
+});
+
+test("defrost share: no share without heat yet or without figures", () => {
+  assert.equal(defrostShare(0.42, 0), undefined);
+  assert.equal(defrostShare(undefined, 21), undefined);
+  assert.equal(defrostShare(0.42, undefined), undefined);
 });
