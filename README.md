@@ -19,16 +19,20 @@ Assistant entities works.
 ## What it shows
 
 - **COP** (top left): speedometer with the COP right now (heat output ÷ grid power),
-  the daily COP above it.
+  the daily COP above it. A running heating rod (`aux_power`) counts on both sides: its
+  heat equals its power, so the COP drops towards 1 while it runs.
 - **Außenluft** (outside air, top): heat taken from the air (heat output − grid power),
   outside temperature, fan speed. The fan spins while the compressor runs.
-- **Strom** (grid power, left): electrical power of the compressor.
+- **Strom** (grid power, left): electrical power of the compressor. With `aux_power`
+  the heating rod is added while it runs, and the label below says how much of it is
+  the rod, e.g. "inkl. Heizstab 2,97 kW".
 - **Wärmepumpe** (centre): inner ring = compressor speed, coloured by mode (heating,
   hot water, cooling, idle). Outer ring = share of grid power (red) and environment
   heat (green).
 - The two feed lines are drawn as thick as their share of the heat.
 - **Warmwasser** (hot water): tank temperature as a fill level, target temperature.
-- **Heizstab** (heating rod): feeds the hot-water tank directly.
+- **Heizstab** (heating rod): feeds the hot-water tank directly. Shows its power with
+  `aux_power`, otherwise on / off.
 - **Fußbodenheizung** (underfloor heating): two straight lines, flow down on the right,
   return up on the left, each with its temperature (or a loop with `circuit_style: loop`,
   captions with `circuit_labels: true`); room temperature and target inside.
@@ -93,6 +97,7 @@ entities:
   outside_temp: sensor.boiler_outside_temperature
   fan_speed: sensor.boiler_fan_speed
   aux_heater: switch.boiler_el_heater_step_1
+  aux_power: sensor.boiler_heizstab_leistung             # W or kW, see below
   dhw_temp: sensor.boiler_reservoir_temp_tw1
   dhw_target: sensor.boiler_dhw_set_temperature
   dhw_charging: binary_sensor.boiler_dhw_charging
@@ -110,6 +115,19 @@ entities:
   defrost_energy: sensor.boiler_energy_defrost           # kWh counter, see below
   heat_energy: sensor.boiler_energy_heating              # kWh counter, for the share
 ```
+
+### Heating rod power
+
+EMS-ESP reports the rod's stage, not its power: `sensor.boiler_aux_heater_level` in
+percent of the full rod (33 % = stage 1 of 3). A template helper turns it into watts;
+for a 9 kW rod (Buderus/Bosch WLW186i) that is level × 90 W:
+
+```jinja
+{{ (states('sensor.boiler_aux_heater_level') | float * 90) | round(0) }}
+```
+
+Give it the device class `power` and the unit `W`. Without `aux_power` the card shows the
+rod as on / off from `aux_heater` and leaves it out of the grid power and the COP.
 
 ### Defrost energy
 
@@ -159,7 +177,9 @@ die Außeneinheit: links die Energie fürs Abtauen heute (mit `defrost_energy`, 
 `sensor.boiler_energy_defrost` ab EMS-ESP 3.10, und dem Anteil an der Heizwärme mit
 `heat_energy`), rechts die Temperatur der Kondenswanne. Was gerade läuft, ist farbig,
 der Rest grau; beides kann gleichzeitig laufen. Beim Abtauen laufen die Punkte von der
-Wärmepumpe zurück zur Außeneinheit. Störungen erscheinen links unten. Installation über
+Wärmepumpe zurück zur Außeneinheit. Mit `aux_power` zeigt der Heizstab-Kreis seine
+Leistung, der Strom-Kreis zählt sie dazu („inkl. Heizstab 2,97 kW“), und der COP rechnet
+sie mit ein (Vorlage für den Helfer siehe *Heating rod power*). Störungen erscheinen links unten. Installation über
 Einstellungen → Marketplace → *Add from link*, Konfiguration siehe oben. Die Karte
 übernimmt die Sprache aus deinem HA-Profil; mit `language: de` bzw. `language: en` lässt
 sie sich fest einstellen.

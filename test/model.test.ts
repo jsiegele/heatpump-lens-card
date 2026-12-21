@@ -114,3 +114,28 @@ test("defrost share: no share without heat yet or without figures", () => {
   assert.equal(defrostShare(undefined, 21), undefined);
   assert.equal(defrostShare(0.42, undefined), undefined);
 });
+
+test("heating rod: added to the grid power and to both sides of the COP", () => {
+  const hass: Hass = {
+    states: {
+      "sensor.power": { state: "2000", attributes: {} },
+      "sensor.heat": { state: "6", attributes: { unit_of_measurement: "kW" } },
+      "sensor.rod": { state: "3", attributes: { unit_of_measurement: "kW" } },
+      "binary_sensor.compressor": { state: "on", attributes: {} },
+      "sensor.activity": { state: "hot water", attributes: {} },
+    },
+  };
+  const m = buildModel(hass, { ...entities, heat_output: "sensor.heat", aux_power: "sensor.rod" });
+  assert.equal(m.power, 2000);
+  assert.equal(m.auxPower, 3000);
+  assert.equal(m.gridPower, 5000);
+  assert.equal(m.copNow, 9000 / 5000);
+  assert.equal(m.auxOn, true);
+  assert.equal(m.environment, 4000);
+});
+
+test("no aux_power: grid power is the compressor power", () => {
+  const m = model("heating", "on");
+  assert.equal(m.auxPower, undefined);
+  assert.equal(m.gridPower, 400);
+});

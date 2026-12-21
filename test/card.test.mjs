@@ -71,6 +71,10 @@ async function render(overrides, cardConfig = config, language = "de", stats = s
         captions: root.querySelectorAll(".tile .caption").length,
         hcOff: root.querySelector(".node.hc").classList.contains("off"),
         supply: link("supply"),
+        supplyValue: root.querySelector(".node.supply .value")?.textContent.trim() ?? null,
+        supplyLabel: [...root.querySelectorAll(".label.supply span")].map((x) => x.textContent.trim()).join(" "),
+        auxLabel: [...root.querySelectorAll(".label.aux span")].map((x) => x.textContent.trim()).join(" "),
+        auxOff: root.querySelector(".node.aux")?.classList.contains("off") ?? null,
         supplyDots: dots("supply"),
         air: link("air"),
         airDots: [...root.querySelectorAll("svg.lines circle")]
@@ -340,4 +344,45 @@ test("compressor off, standby draw: thin grid line with travelling dots", async 
 test("compressor on: grid line as thick as its share", async () => {
   const r = await render({ "sensor.boiler_compressor_activity": "heating" });
   assert.notEqual(r.supply.width, "3px");
+});
+
+const rodOn = {
+  "sensor.boiler_compressor_activity": "hot water",
+  "sensor.boiler_compressor_current_power": "2345",
+  "sensor.boiler_compressor_power_output": ["6.8", "kW"],
+  "switch.boiler_el_heater_step_1": "on",
+  "sensor.boiler_heizstab_leistung": ["2970", "W"],
+};
+
+test("heating rod on: grid shows compressor plus rod, the rod its power", async () => {
+  const r = await render(rodOn);
+  assert.equal(r.supplyValue, "5,32 kW");
+  assert.equal(r.supplyLabel, "Strom inkl. Heizstab 2,97 kW");
+  assert.equal(r.auxLabel, "Heizstab 2,97 kW");
+  assert.equal(r.auxOff, false);
+});
+
+test("heating rod on: COP right now counts the rod on both sides", async () => {
+  const r = await render(rodOn);
+  // (6800 + 2970) / (2345 + 2970) = 1.84
+  assert.equal(r.copValue, "1,84");
+});
+
+test("heating rod off: grid shows the compressor alone, label Netz", async () => {
+  const r = await render({});
+  assert.equal(r.supplyValue, "439 W");
+  assert.equal(r.supplyLabel, "Strom Netz");
+  assert.equal(r.auxLabel, "Heizstab Aus");
+});
+
+test("without aux_power: the rod circle still shows Ein / Aus", async () => {
+  const { aux_power, ...entities } = config.entities;
+  const r = await render({ "switch.boiler_el_heater_step_1": "on" }, { ...config, entities });
+  assert.equal(r.auxLabel, "Heizstab Ein");
+  assert.equal(r.supplyValue, "439 W");
+});
+
+test("English: grid line names the heating rod", async () => {
+  const r = await render(rodOn, config, "en");
+  assert.equal(r.supplyLabel, "Power incl. heating rod 2.97 kW");
 });

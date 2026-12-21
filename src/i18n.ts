@@ -5,6 +5,8 @@ import type { Mode } from "./model";
 export interface Strings {
   grid: string;
   gridSub: string;
+  /** Second line under the grid circle while the heating rod runs. */
+  gridWithAux: (power: string) => string;
   air: string;
   fan: (speed: string) => string;
   compressor: string;
@@ -46,6 +48,7 @@ export interface Strings {
 const en: Strings = {
   grid: "Power",
   gridSub: "Grid",
+  gridWithAux: (power) => `incl. heating rod ${power}`,
   air: "Outside air",
   fan: (speed) => `Fan ${speed}`,
   compressor: "Compressor",
@@ -83,6 +86,7 @@ const en: Strings = {
 const de: Strings = {
   grid: "Strom",
   gridSub: "Netz",
+  gridWithAux: (power) => `inkl. Heizstab ${power}`,
   air: "Außenluft",
   fan: (speed) => `Lüfter ${speed}`,
   compressor: "Verdichter",

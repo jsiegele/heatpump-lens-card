@@ -182,7 +182,7 @@ class WpLensCard extends LitElement {
 
   private activeLinks(m: Model): Record<LinkKey, boolean> {
     return {
-      supply: (m.power ?? 0) >= (this.config?.min_power_w ?? 20),
+      supply: (m.gridPower ?? 0) >= (this.config?.min_power_w ?? 20),
       air: m.compressorOn,
       aux: m.auxOn,
       dhw: m.dhwCharging,
@@ -239,13 +239,14 @@ class WpLensCard extends LitElement {
   }
 
   private renderSupply(m: Model) {
-    const on = (m.power ?? 0) > 0;
+    const on = (m.gridPower ?? 0) > 0;
+    const second = (m.auxPower ?? 0) > 0 ? this.t().gridWithAux(this.fmtPower(m.auxPower)) : this.t().gridSub;
     return html`
       ${this.node("supply", COLOR.supply, !on, this.config?.entities.power, html`
         ${icon("mdi:flash")}
-        <div class="value ${m.power === undefined ? "unavailable" : ""}">${this.fmtPower(m.power)}</div>
+        <div class="value ${m.gridPower === undefined ? "unavailable" : ""}">${this.fmtPower(m.gridPower)}</div>
       `)}
-      ${label("supply", "below", this.t().grid, this.t().gridSub)}
+      ${label("supply", "below", this.t().grid, second)}
     `;
   }
 
@@ -350,12 +351,15 @@ class WpLensCard extends LitElement {
 
 
   private renderAux(m: Model) {
-    if (!this.config?.entities.aux_heater) return nothing;
+    const e = this.config?.entities;
+    const entity = e?.aux_power ?? e?.aux_heater;
+    if (!entity) return nothing;
+    const second = !m.auxOn ? this.t().off : (m.auxPower ?? 0) > 0 ? this.fmtPower(m.auxPower) : this.t().on;
     return html`
-      ${this.node("aux", COLOR.aux, !m.auxOn, this.config.entities.aux_heater, html`
+      ${this.node("aux", COLOR.aux, !m.auxOn, entity, html`
         ${icon("mdi:heating-coil")}
       `)}
-      ${label("aux", "above", this.t().aux, m.auxOn ? this.t().on : this.t().off)}
+      ${label("aux", "above", this.t().aux, second)}
     `;
   }
 

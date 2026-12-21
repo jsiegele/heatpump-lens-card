@@ -23,6 +23,8 @@ export interface Entities {
   outside_temp?: string;
   fan_speed?: string;
   aux_heater?: string;
+  /** Electrical power of the heating rod (W or kW). Added to the grid power and the COP. */
+  aux_power?: string;
   dhw_temp?: string;
   dhw_target?: string;
   dhw_charging?: string;
@@ -69,7 +71,12 @@ export interface CardConfig {
 export type Mode = "heating" | "hot_water" | "cooling" | "defrost" | "idle";
 
 export interface Model {
+  /** Compressor power in W, without the heating rod. */
   power: number | undefined;
+  /** Heating rod power in W; undefined without aux_power. */
+  auxPower: number | undefined;
+  /** What the heat pump draws in all: compressor plus heating rod. */
+  gridPower: number | undefined;
   /** Heat taken from the outside air, in W. */
   environment: number | undefined;
   compressorOn: boolean;
@@ -77,7 +84,8 @@ export interface Model {
   compressorSpeed: number | undefined;
   cop: number | undefined;
   /** Heat output divided by grid power, only while the compressor heats or cools:
-   *  during defrost the output is 0 and a COP of 0 would look like a fault. */
+   *  during defrost the output is 0 and a COP of 0 would look like a fault.
+   *  A running heating rod counts on both sides: its heat equals its power. */
   copNow: number | undefined;
   outsideTemp: number | undefined;
   fanSpeed: number | undefined;
@@ -177,17 +185,21 @@ export function buildModel(hass: Hass, e: Entities): Model {
   const heat = watts(hass, e.heat_output);
   const mode = modeOf(activity, compressorOn);
   const hcPump = isOn(hass, e.hc_pump);
+  const auxPower = watts(hass, e.aux_power);
+  const aux = auxPower ?? 0;
   return {
     power,
+    auxPower,
+    gridPower: power === undefined ? undefined : power + aux,
     environment: environmentOf(power, heat, cop),
-    copNow: compressorOn && mode !== "defrost" && heat !== undefined && power ? heat / power : undefined,
+    copNow: compressorOn && mode !== "defrost" && heat !== undefined && power ? (heat + aux) / (power + aux) : undefined,
     compressorOn,
     mode,
     compressorSpeed: num(hass, e.compressor_speed),
     cop,
     outsideTemp: num(hass, e.outside_temp),
     fanSpeed: num(hass, e.fan_speed),
-    auxOn: isOn(hass, e.aux_heater),
+    auxOn: isOn(hass, e.aux_heater) || aux > 0,
     dhwTemp: num(hass, e.dhw_temp),
     dhwTarget: num(hass, e.dhw_target),
     dhwCharging: isOn(hass, e.dhw_charging),
