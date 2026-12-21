@@ -33,7 +33,7 @@ const MODE_COLOR: Record<HeatPumpMode, string> = {
   idle: "#9e9e9e",
 };
 
-type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "aux" | "cop" | "outdoor" | "error";
+type NodeKey = "supply" | "air" | "hp" | "dhw" | "hc" | "cop" | "outdoor" | "error";
 
 const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   air: { x: 210, y: 80, r: 34 },
@@ -41,7 +41,6 @@ const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
   hp: { x: 210, y: 215, r: 52 },
   /** COP gauge in the corner: column of the grid node, row of the outside air. */
   cop: { x: 61, y: 80, r: 34 },
-  aux: { x: 359, y: 72, r: 26 },
   dhw: { x: 359, y: 215, r: 40 },
   hc: { x: 210, y: 390, r: 42 },
   /** Outdoor unit, column of the hot water, row and size of the underfloor heating:
@@ -53,15 +52,14 @@ const NODES: Record<NodeKey, { x: number; y: number; r: number }> = {
 };
 
 /** Every line runs from where the heat or power comes from to where it goes.
- *  The heating rod feeds the hot-water tank directly, not the heat pump. */
-const LINK_KEYS = ["supply", "air", "aux", "dhw", "hc", "hcReturn", "outdoor"] as const;
+ *  The heating rod sits in the indoor unit: it is drawn inside the heat pump. */
+const LINK_KEYS = ["supply", "air", "dhw", "hc", "hcReturn", "outdoor"] as const;
 type LinkKey = (typeof LINK_KEYS)[number];
 type CircuitKey = "hc" | "hcReturn";
 
 const PATHS: Record<Exclude<LinkKey, CircuitKey>, string> = {
   air: "M210 80 L210 215",
   supply: "M61 215 L210 215",
-  aux: "M359 72 L359 215",
   dhw: "M210 215 L359 215",
   /** To the outdoor unit: defrost heat or the pan's electric frost protection. */
   outdoor: "M210 215 L359 390",
@@ -173,7 +171,7 @@ class WpLensCard extends LitElement {
             ${visibleLinks(m, this.showOutdoor(m)).map((k) => this.renderLink(k, active[k], dur, widths[k] ?? LINE_W, m.mode === "defrost" && k === "air"))}
           </svg>
           ${this.renderSupply(m)} ${this.renderAir(m)} ${this.renderHeatPump(m)} ${this.renderCop(m)}
-          ${this.renderDhw(m)} ${this.renderCircuit(m)} ${this.renderAux(m)}
+          ${this.renderDhw(m)} ${this.renderCircuit(m)}
           ${this.renderOutdoor(m)} ${this.renderError(m)}
         </div>
       </ha-card>
@@ -184,7 +182,6 @@ class WpLensCard extends LitElement {
     return {
       supply: (m.gridPower ?? 0) >= (this.config?.min_power_w ?? 20),
       air: m.compressorOn,
-      aux: m.auxOn,
       dhw: m.dhwCharging,
       hc: m.hcActive,
       hcReturn: m.hcActive,
@@ -268,14 +265,34 @@ class WpLensCard extends LitElement {
     const mode: HeatPumpMode = m.mode === "defrost" ? "heating" : m.mode;
     const color = MODE_COLOR[mode];
     const e = this.config?.entities;
-    return html`
-      ${this.node("hp", color, false, e?.compressor_speed ?? e?.activity ?? e?.power, html`
-        ${heatPumpRings(m, color)}
+    const rod = m.auxOn && !!(e?.aux_power || e?.aux_heater);
+    // Heating rod running: the centre splits into compressor power (left) and rod power
+    // (right), both in kW; units in the last line.
+    const body = rod
+      ? html`
+        <div class="halves hp-halves">
+          <div class="half compressor active">
+            ${icon("mdi:heat-pump")}
+            <div class="value">${this.fmt((m.power ?? 0) / 1000, 2, "")}</div>
+            <div class="sub">kW</div>
+          </div>
+          <div class="half rod active" style="--wl-color:${COLOR.aux}"
+            @click=${(ev: Event) => { ev.stopPropagation(); this.moreInfo(e?.aux_power ?? e?.aux_heater); }}>
+            ${icon("mdi:heating-coil")}
+            <div class="value">${(m.auxPower ?? 0) > 0 ? this.fmt((m.auxPower ?? 0) / 1000, 2, "") : this.t().on}</div>
+            ${(m.auxPower ?? 0) > 0 ? html`<div class="sub">kW</div>` : nothing}
+          </div>
+        </div>`
+      : html`
         ${icon("mdi:heat-pump")}
         <div class="value">${this.fmt(m.compressorOn ? m.compressorSpeed : 0, 0, "%")}</div>
-        <div class="sub">${this.t().compressor}</div>
+        <div class="sub">${this.t().compressor}</div>`;
+    return html`
+      ${this.node("hp", color, false, e?.compressor_speed ?? e?.activity ?? e?.power, html`
+        ${heatPumpRings(m, color, rod)}
+        ${body}
       `)}
-      ${label("hp", "below", this.t().modes[mode])}
+      ${label("hp", "below", this.t().modes[mode], rod ? this.t().withAux : undefined)}
     `;
   }
 
@@ -349,19 +366,6 @@ class WpLensCard extends LitElement {
     </div>`;
   }
 
-
-  private renderAux(m: Model) {
-    const e = this.config?.entities;
-    const entity = e?.aux_power ?? e?.aux_heater;
-    if (!entity) return nothing;
-    const second = !m.auxOn ? this.t().off : (m.auxPower ?? 0) > 0 ? this.fmtPower(m.auxPower) : this.t().on;
-    return html`
-      ${this.node("aux", COLOR.aux, !m.auxOn, entity, html`
-        ${icon("mdi:heating-coil")}
-      `)}
-      ${label("aux", "above", this.t().aux, second)}
-    `;
-  }
 
   /**
    * One circle for the outdoor unit: left half defrost (today's energy), right
@@ -522,9 +526,10 @@ function halfRing(defrosting: boolean, panHeating: boolean, panColor: string) {
   </svg>`;
 }
 
-function heatPumpRings(m: Model, color: string) {
+function heatPumpRings(m: Model, color: string, split: boolean) {
   const speed = m.compressorOn ? (m.compressorSpeed ?? 0) / 100 : 0;
-  return html`<svg class="ring" viewBox="0 0 100 100">${ring(speed, color)}${shareRing(m)}</svg>`;
+  const divider = split ? svg`<line class="half-divider" x1="50" y1="14" x2="50" y2="86"></line>` : nothing;
+  return html`<svg class="ring" viewBox="0 0 100 100">${ring(speed, color)}${shareRing(m)}${divider}</svg>`;
 }
 
 /** With the circuit off there is no flow and return, only one grey line to the

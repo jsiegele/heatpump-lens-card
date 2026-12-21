@@ -73,8 +73,10 @@ async function render(overrides, cardConfig = config, language = "de", stats = s
         supply: link("supply"),
         supplyValue: root.querySelector(".node.supply .value")?.textContent.trim() ?? null,
         supplyLabel: [...root.querySelectorAll(".label.supply span")].map((x) => x.textContent.trim()).join(" "),
-        auxLabel: [...root.querySelectorAll(".label.aux span")].map((x) => x.textContent.trim()).join(" "),
-        auxOff: root.querySelector(".node.aux")?.classList.contains("off") ?? null,
+        auxNode: !!root.querySelector(".node.aux"),
+        hpHalves: [...root.querySelectorAll(".node.hp .half")].map((h) => h.textContent.trim().replace(/\s+/g, " ")),
+        hpCentre: root.querySelector(".node.hp > .value")?.textContent.trim() ?? null,
+        hpSecond: root.querySelector(".label.hp .second")?.textContent.trim() ?? null,
         supplyDots: dots("supply"),
         air: link("air"),
         airDots: [...root.querySelectorAll("svg.lines circle")]
@@ -354,12 +356,17 @@ const rodOn = {
   "sensor.boiler_heizstab_leistung": ["2970", "W"],
 };
 
-test("heating rod on: grid shows compressor plus rod, the rod its power", async () => {
+test("heating rod on: grid shows compressor plus rod", async () => {
   const r = await render(rodOn);
   assert.equal(r.supplyValue, "5,32 kW");
   assert.equal(r.supplyLabel, "Strom inkl. Heizstab 2,97 kW");
-  assert.equal(r.auxLabel, "Heizstab 2,97 kW");
-  assert.equal(r.auxOff, false);
+});
+
+test("heating rod on: heat pump splits into compressor and rod power, units last", async () => {
+  const r = await render(rodOn);
+  assert.deepEqual(r.hpHalves, ["2,35 kW", "2,97 kW"]);
+  assert.equal(r.hpSecond, "mit Heizstab");
+  assert.equal(r.auxNode, false);
 });
 
 test("heating rod on: COP right now counts the rod on both sides", async () => {
@@ -368,17 +375,20 @@ test("heating rod on: COP right now counts the rod on both sides", async () => {
   assert.equal(r.copValue, "1,84");
 });
 
-test("heating rod off: grid shows the compressor alone, label Netz", async () => {
+test("heating rod off: whole heat pump circle, grid shows the compressor alone", async () => {
   const r = await render({});
+  assert.deepEqual(r.hpHalves, []);
+  assert.equal(r.hpCentre, "24 %");
+  assert.equal(r.hpSecond, null);
   assert.equal(r.supplyValue, "439 W");
   assert.equal(r.supplyLabel, "Strom Netz");
-  assert.equal(r.auxLabel, "Heizstab Aus");
+  assert.equal(r.auxNode, false);
 });
 
-test("without aux_power: the rod circle still shows Ein / Aus", async () => {
+test("without aux_power: the rod half shows Ein", async () => {
   const { aux_power, ...entities } = config.entities;
   const r = await render({ "switch.boiler_el_heater_step_1": "on" }, { ...config, entities });
-  assert.equal(r.auxLabel, "Heizstab Ein");
+  assert.deepEqual(r.hpHalves, ["0,44 kW", "Ein"]);
   assert.equal(r.supplyValue, "439 W");
 });
 

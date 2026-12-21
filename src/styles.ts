@@ -107,6 +107,15 @@ export const styles = css`
     width: 52%;
   }
 
+  /** Inside the compressor ring. */
+  .hp-halves {
+    inset: 14%;
+  }
+
+  .hp-halves .icon {
+    width: 64%;
+  }
+
   .half:not(.active) .icon {
     color: var(--secondary-text-color);
     opacity: 0.6;

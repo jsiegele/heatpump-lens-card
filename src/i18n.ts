@@ -24,6 +24,8 @@ export interface Strings {
   flow: string;
   return: string;
   aux: string;
+  /** Second line under the heat pump while the heating rod runs. */
+  withAux: string;
   on: string;
   off: string;
   pan: string;
@@ -66,6 +68,7 @@ const en: Strings = {
   flow: "Flow",
   return: "Return",
   aux: "Heating rod",
+  withAux: "with heating rod",
   on: "On",
   off: "Off",
   pan: "Drain pan",
@@ -104,6 +107,7 @@ const de: Strings = {
   flow: "Vorlauf",
   return: "Rücklauf",
   aux: "Heizstab",
+  withAux: "mit Heizstab",
   on: "Ein",
   off: "Aus",
   pan: "Kondenswanne",

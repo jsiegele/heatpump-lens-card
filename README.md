@@ -31,8 +31,10 @@ Assistant entities works.
   heat (green).
 - The two feed lines are drawn as thick as their share of the heat.
 - **Warmwasser** (hot water): tank temperature as a fill level, target temperature.
-- **Heizstab** (heating rod): feeds the hot-water tank directly. Shows its power with
-  `aux_power`, otherwise on / off.
+- **Heizstab** (heating rod): it sits in the indoor unit, so it is drawn inside the heat
+  pump circle, and only while it runs. The centre then splits: compressor power on the
+  left, heating rod power on the right (yellow), both in kW, and the label below reads
+  "mit Heizstab". Without `aux_power` the right half says "Ein".
 - **Fußbodenheizung** (underfloor heating): two straight lines, flow down on the right,
   return up on the left, each with its temperature (or a loop with `circuit_style: loop`,
   captions with `circuit_labels: true`); room temperature and target inside.
@@ -127,7 +129,8 @@ for a 9 kW rod (Buderus/Bosch WLW186i) that is level × 90 W:
 ```
 
 Give it the device class `power` and the unit `W`. Without `aux_power` the card shows the
-rod as on / off from `aux_heater` and leaves it out of the grid power and the COP.
+running rod from `aux_heater` without a figure and leaves it out of the grid power and
+the COP.
 
 ### Defrost energy
 
@@ -177,9 +180,10 @@ die Außeneinheit: links die Energie fürs Abtauen heute (mit `defrost_energy`, 
 `sensor.boiler_energy_defrost` ab EMS-ESP 3.10, und dem Anteil an der Heizwärme mit
 `heat_energy`), rechts die Temperatur der Kondenswanne. Was gerade läuft, ist farbig,
 der Rest grau; beides kann gleichzeitig laufen. Beim Abtauen laufen die Punkte von der
-Wärmepumpe zurück zur Außeneinheit. Mit `aux_power` zeigt der Heizstab-Kreis seine
-Leistung, der Strom-Kreis zählt sie dazu („inkl. Heizstab 2,97 kW“), und der COP rechnet
-sie mit ein (Vorlage für den Helfer siehe *Heating rod power*). Störungen erscheinen links unten. Installation über
+Wärmepumpe zurück zur Außeneinheit. Läuft der Heizstab, teilt sich der
+Wärmepumpen-Kreis: links die Leistung des Verdichters, rechts die des Heizstabs, beide in kW.
+Mit `aux_power` zählt der Strom-Kreis den Heizstab dazu („inkl. Heizstab 2,97 kW“), und der
+COP rechnet ihn mit ein (Vorlage für den Helfer siehe *Heating rod power*). Störungen erscheinen links unten. Installation über
 Einstellungen → Marketplace → *Add from link*, Konfiguration siehe oben. Die Karte
 übernimmt die Sprache aus deinem HA-Profil; mit `language: de` bzw. `language: en` lässt
 sie sich fest einstellen.
