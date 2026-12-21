@@ -33,7 +33,13 @@ async function render(overrides, cardConfig = config, language = "de", stats = s
       const el = document.createElement("wp-lens-card");
       el.setConfig(cardConfig);
       // Answers the statistics query like Home Assistant: the change since midnight.
-      const callWS = async (msg) => ({ change: stats?.[msg.statistic_id] ?? null });
+      // Like HA it rejects a message whose period is not a top-level calendar (v0.9.0 bug).
+      const callWS = async (msg) => {
+        if (msg.type !== "recorder/statistic_during_period" || msg.fixed_period || msg.calendar?.period !== "day") {
+          throw new Error(`invalid statistics query: ${JSON.stringify(msg)}`);
+        }
+        return { change: stats?.[msg.statistic_id] ?? null };
+      };
       el.hass = { states, locale: { language }, callWS };
       document.getElementById("host").appendChild(el);
       await el.updateComplete;

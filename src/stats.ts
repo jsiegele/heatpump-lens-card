@@ -6,7 +6,7 @@ export async function changeToday(hass: Hass, statisticId: string): Promise<numb
   const result = await hass.callWS<{ change?: number | null }>({
     type: "recorder/statistic_during_period",
     statistic_id: statisticId,
-    fixed_period: { calendar: { period: "day" } },
+    calendar: { period: "day" },
     types: ["change"],
   });
   return typeof result?.change === "number" ? result.change : undefined;
